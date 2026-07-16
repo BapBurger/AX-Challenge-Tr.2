@@ -162838,6 +162838,18 @@ MonoBehaviour:
   - {fileID: 538787561}
   - {fileID: 657132254}
   - {fileID: 182758738}
+  - {fileID: 906802555}
+  - {fileID: 570260652}
+  - {fileID: 1993049258}
+  - {fileID: 1419624277}
+  - {fileID: 564749077}
+  - {fileID: 2061125785}
+  - {fileID: 1905097667}
+  - {fileID: 991461510}
+  - {fileID: 176151109}
+  - {fileID: 309493601}
+  - {fileID: 1102951808}
+  - {fileID: 602949594}
   - {fileID: 1316000162}
   - {fileID: 1316000162}
   - {fileID: 1316000162}
@@ -162872,18 +162884,9 @@ MonoBehaviour:
   - {fileID: 1316000162}
   - {fileID: 1316000162}
   - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
+  - {fileID: 602949594}
+  - {fileID: 1102951808}
+  - {fileID: 309493601}
   currentWaypointIndex: 0
   waypointThreshold: 5
   defaultMaxSpeed: 15
@@ -162891,7 +162894,15 @@ MonoBehaviour:
   steeringSmoothness: 5
   currentState: 0
   activeSpeedLimit: 0
-  waypointEvents: []
+  waypointEvents:
+  - waypoint: {fileID: 906802555}
+    targetState: 2
+    targetSpeed: 0
+    duration: 1
+  - waypoint: {fileID: 0}
+    targetState: 0
+    targetSpeed: 0
+    duration: 0
 --- !u!1 &213232820
 GameObject:
   m_ObjectHideFlags: 0
