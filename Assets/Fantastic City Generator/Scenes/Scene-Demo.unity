@@ -163930,39 +163930,142 @@ MonoBehaviour:
   - {fileID: 1168767902}
   - {fileID: 1494784899}
   - {fileID: 1040184507}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
-  - {fileID: 1659277412}
+  - {fileID: 584124417}
+  - {fileID: 2106578082}
+  - {fileID: 2114233176}
+  - {fileID: 627399010}
+  - {fileID: 1623814032}
+  - {fileID: 49622243}
+  - {fileID: 345249211}
+  - {fileID: 2061354594}
+  - {fileID: 934888679}
+  - {fileID: 1364035249}
+  - {fileID: 1506005560}
+  - {fileID: 1530027873}
+  - {fileID: 934123561}
+  - {fileID: 1914595778}
+  - {fileID: 1356987561}
+  - {fileID: 340422330}
+  - {fileID: 1229462145}
+  - {fileID: 1522772298}
+  - {fileID: 885751944}
+  - {fileID: 1465920757}
+  - {fileID: 1926832240}
+  - {fileID: 1190573472}
+  - {fileID: 362895518}
+  - {fileID: 1331801654}
+  - {fileID: 2013825720}
+  - {fileID: 1125672589}
+  - {fileID: 182816190}
+  - {fileID: 1481974563}
+  - {fileID: 1875463057}
+  - {fileID: 1164991358}
+  - {fileID: 1651443123}
+  - {fileID: 80205551}
+  - {fileID: 1113164814}
+  - {fileID: 1696050767}
+  - {fileID: 972192200}
+  - {fileID: 1438223680}
+  - {fileID: 1709584933}
+  - {fileID: 1354719549}
+  - {fileID: 1234401746}
+  - {fileID: 135700470}
+  - {fileID: 737221800}
+  - {fileID: 2053503707}
+  - {fileID: 1132130559}
+  - {fileID: 1663514654}
+  - {fileID: 1421751410}
+  - {fileID: 901837695}
+  - {fileID: 1851621276}
+  - {fileID: 1568811302}
+  - {fileID: 1033861124}
+  - {fileID: 1168273090}
+  - {fileID: 1621788370}
+  - {fileID: 310843024}
+  - {fileID: 491574854}
+  - {fileID: 474801729}
+  - {fileID: 110210366}
+  - {fileID: 792771228}
+  - {fileID: 453917135}
+  - {fileID: 1064498337}
+  - {fileID: 1828730697}
+  - {fileID: 809587036}
+  - {fileID: 245277682}
+  - {fileID: 1605532658}
+  - {fileID: 95802202}
+  - {fileID: 898089008}
+  - {fileID: 469446591}
+  - {fileID: 1528016710}
+  - {fileID: 1359968842}
+  - {fileID: 1404591496}
+  - {fileID: 1781361788}
+  - {fileID: 2135812558}
+  - {fileID: 859595671}
+  - {fileID: 195094017}
+  - {fileID: 1970646194}
+  - {fileID: 2044983132}
+  - {fileID: 788260380}
+  - {fileID: 1095408084}
+  - {fileID: 1481227446}
+  - {fileID: 1165992986}
+  - {fileID: 1120238745}
+  - {fileID: 2058325957}
+  - {fileID: 1124094165}
+  - {fileID: 75877553}
+  - {fileID: 1603158645}
+  - {fileID: 632456307}
+  - {fileID: 1461436771}
+  - {fileID: 1649275229}
+  - {fileID: 1548826152}
+  - {fileID: 2140229257}
+  - {fileID: 695937655}
+  - {fileID: 391443641}
+  - {fileID: 2022087908}
+  - {fileID: 1281947410}
+  - {fileID: 1513321183}
+  - {fileID: 1579788631}
+  - {fileID: 1039372712}
+  - {fileID: 1129644034}
+  - {fileID: 1208495209}
+  - {fileID: 1753170061}
+  - {fileID: 509343650}
+  - {fileID: 867175134}
+  - {fileID: 248967720}
+  - {fileID: 315113902}
+  - {fileID: 1746043878}
+  - {fileID: 793431948}
+  - {fileID: 1476866999}
+  - {fileID: 654921487}
+  - {fileID: 1570518635}
+  - {fileID: 2075543640}
+  - {fileID: 1107398813}
+  - {fileID: 1307938638}
+  - {fileID: 1811284269}
+  - {fileID: 1254875517}
+  - {fileID: 1536889041}
+  - {fileID: 1225362796}
+  - {fileID: 908069626}
+  - {fileID: 150598611}
+  - {fileID: 295850305}
+  - {fileID: 1230259325}
+  - {fileID: 1496956484}
+  - {fileID: 1965846953}
+  - {fileID: 1249788895}
+  - {fileID: 1328295746}
+  - {fileID: 574136340}
+  - {fileID: 1783377477}
   currentWaypointIndex: 0
   waypointThreshold: 5
+  pathRightOffset: 1.5
+  loopPath: 1
   defaultMaxSpeed: 15
   minCornerSpeed: 15
   steeringSmoothness: 5
   currentState: 0
   activeSpeedLimit: 0
   waypointParent: {fileID: 0}
-  insertStartIndex: 26
-  insertParent: {fileID: 1659277412}
+  insertStartIndex: 141
+  insertParent: {fileID: 228189632}
   insertReversed: 1
   waypointEvents:
   - waypoint: {fileID: 906802555}
@@ -334859,6 +334962,89 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 440599799}
   m_Mesh: {fileID: 4300010, guid: b447496beaa49d94da96aaad369ad4b3, type: 3}
+--- !u!1 &440623355
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 440623356}
+  - component: {fileID: 440623357}
+  m_Layer: 0
+  m_Name: DebugCam
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &440623356
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 440623355}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.17052376, y: 0.000008940728, z: 0.000051663057, w: 0.9853536}
+  m_LocalPosition: {x: -0.047678333, y: 3.4409797, z: -4.358054}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 213210830}
+  m_LocalEulerAnglesHint: {x: 19.27, y: 0, z: 0}
+--- !u!20 &440623357
+Camera:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 440623355}
+  m_Enabled: 1
+  serializedVersion: 2
+  m_ClearFlags: 1
+  m_BackGroundColor: {r: 0.19215687, g: 0.3019608, b: 0.4745098, a: 0}
+  m_projectionMatrixMode: 1
+  m_GateFitMode: 2
+  m_FOVAxisMode: 0
+  m_Iso: 200
+  m_ShutterSpeed: 0.005
+  m_Aperture: 16
+  m_FocusDistance: 10
+  m_FocalLength: 50
+  m_BladeCount: 5
+  m_Curvature: {x: 2, y: 11}
+  m_BarrelClipping: 0.25
+  m_Anamorphism: 0
+  m_SensorSize: {x: 36, y: 24}
+  m_LensShift: {x: 0, y: 0}
+  m_NormalizedViewPortRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1
+    height: 1
+  near clip plane: 0.3
+  far clip plane: 1000
+  field of view: 60
+  orthographic: 0
+  orthographic size: 5
+  m_Depth: 1
+  m_CullingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RenderingPath: -1
+  m_TargetTexture: {fileID: 0}
+  m_TargetDisplay: 0
+  m_TargetEye: 0
+  m_HDR: 1
+  m_AllowMSAA: 1
+  m_AllowDynamicResolution: 0
+  m_ForceIntoRT: 0
+  m_OcclusionCulling: 1
+  m_StereoConvergence: 10
+  m_StereoSeparation: 0.022
 --- !u!1 &440761789
 GameObject:
   m_ObjectHideFlags: 0
@@ -968584,6 +968770,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 2663820384133293197, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
       insertIndex: 1
       addedObject: {fileID: 1748912131}
+    - targetCorrespondingSourceObject: {fileID: 2663820384133293197, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 440623356}
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 3439652983212998199, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
       insertIndex: -1
@@ -1324055,7 +1324244,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &1748912131
 Transform:
   m_ObjectHideFlags: 0
@@ -1618383,7 +1618572,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &2131540859
 MonoBehaviour:
   m_ObjectHideFlags: 0

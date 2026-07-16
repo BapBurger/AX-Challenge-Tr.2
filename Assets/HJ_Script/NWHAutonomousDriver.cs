@@ -35,6 +35,12 @@ public class NWHAutonomousDriver : MonoBehaviour
     public Transform[] waypoints; 
     public int currentWaypointIndex = 0;
     public float waypointThreshold = 5f;
+
+    [Header("Path Offset & Loop Settings")]
+    [Tooltip("웨이포인트 기준 오른쪽으로 오프셋할 거리 (미터 단위). 음수 입력 시 왼쪽으로 이동합니다.")]
+    public float pathRightOffset = 1.5f; 
+    [Tooltip("마지막 웨이포인트에 도달했을 때 다시 첫 번째 웨이포인트로 이동하여 무한 주행할지 여부")]
+    public bool loopPath = true;
     
     [Header("Speed Settings")]
     public float defaultMaxSpeed = 15f;
@@ -85,14 +91,46 @@ public class NWHAutonomousDriver : MonoBehaviour
         Transform targetWaypoint = waypoints[currentWaypointIndex];
         if (targetWaypoint == null) return;
 
-        Vector3 directionToTarget = targetWaypoint.position - transform.position;
+        // --- [핵심 추가] 우측 오프셋 위치 계산 ---
+        Vector3 targetPosition = targetWaypoint.position;
+
+        if (pathRightOffset != 0f && waypoints.Length > 1)
+        {
+            Transform prevWaypoint;
+            if (currentWaypointIndex == 0)
+            {
+                // 첫 번째 웨이포인트일 때는 마지막 웨이포인트를 이전 지점으로 활용
+                prevWaypoint = waypoints[waypoints.Length - 1];
+            }
+            else
+            {
+                prevWaypoint = waypoints[currentWaypointIndex - 1];
+            }
+
+            if (prevWaypoint != null)
+            {
+                // 도로 세그먼트의 진행 방향 벡터를 구합니다.
+                Vector3 pathDirection = (targetWaypoint.position - prevWaypoint.position).normalized;
+                pathDirection.y = 0; // 평면상의 수평 오프셋만 계산하기 위함
+
+                // 외적(Cross Product)을 활용해 도로 진행 방향 대비 수직인 우측 방향 벡터 산출
+                Vector3 rightDirection = Vector3.Cross(Vector3.up, pathDirection).normalized;
+
+                // 목표 웨이포인트 위치에서 오른쪽으로 지정한 오프셋만큼 평행 이동
+                targetPosition += rightDirection * pathRightOffset;
+            }
+        }
+
+        Vector3 directionToTarget = targetPosition - transform.position;
         directionToTarget.y = 0;
         float distanceToTarget = directionToTarget.magnitude;
 
+        // 조향 (Steering) 계산
         float angleToTarget = Vector3.SignedAngle(transform.forward, directionToTarget, Vector3.up);
         float targetSteering = Mathf.Clamp(angleToTarget / 40f, -1f, 1f); 
         smoothSteering = Mathf.Lerp(smoothSteering, targetSteering, Time.fixedDeltaTime * steeringSmoothness);
 
+        // 상태별 속도 결정
         float targetStateSpeed = defaultMaxSpeed;
 
         switch (currentState)
@@ -115,6 +153,7 @@ public class NWHAutonomousDriver : MonoBehaviour
                 break;
         }
 
+        // 가감속 보간 연산
         float interpolationSpeed;
         if (currentState == DrivingState.EmergencyStop)
         {
@@ -158,10 +197,28 @@ public class NWHAutonomousDriver : MonoBehaviour
         vehicleController.input.Throttle = throttleInput;
         vehicleController.input.Brakes = brakeInput;
 
+        // --- [핵심 수정] 웨이포인트 갱신 및 루프 처리 ---
         if (distanceToTarget < waypointThreshold)
         {
             CheckWaypointEvent(waypoints[currentWaypointIndex]);
-            currentWaypointIndex = (currentWaypointIndex + 1) % waypoints.Length;
+
+            if (currentWaypointIndex == waypoints.Length - 1)
+            {
+                if (loopPath)
+                {
+                    currentWaypointIndex = 0; // 무한 반복을 위해 처음(index 0)으로 복귀
+                    Debug.Log("마지막 웨이포인트를 통과했습니다. 처음 경로로 루프 주행을 시작합니다.");
+                }
+                else
+                {
+                    currentState = DrivingState.EmergencyStop; // 루프가 꺼져 있으면 비상 정지
+                    Debug.Log("마지막 웨이포인트에 도달하여 정지합니다.");
+                }
+            }
+            else
+            {
+                currentWaypointIndex++;
+            }
         }
     }
 
@@ -242,7 +299,6 @@ public class NWHAutonomousDriver : MonoBehaviour
         int childCount = insertParent.childCount;
         int requiredLength = insertStartIndex + childCount;
 
-        // 기존 배열 크기가 부족하면 자동으로 크기 확장
         if (waypoints == null)
         {
             waypoints = new Transform[requiredLength];
@@ -254,7 +310,6 @@ public class NWHAutonomousDriver : MonoBehaviour
 
         for (int i = 0; i < childCount; i++)
         {
-            // insertReversed가 true이면 마지막 자식(11번)부터 역순으로 가져와 차례대로 넣음
             int childIndex = insertReversed ? (childCount - 1 - i) : i;
             waypoints[insertStartIndex + i] = insertParent.GetChild(childIndex);
         }
