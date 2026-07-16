@@ -1,2 +1,2 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+*.exr filter=lfs diff=lfs merge=lfs -text
+Assets/Env/NWH/Vehicle[[:space:]]Physics[[:space:]]2/__Scenes/NVP2[[:space:]]Main[[:space:]]Demo/NVP2[[:space:]]Main[[:space:]]Demo/LightingData.asset filter=lfs diff=lfs merge=lfs -text
