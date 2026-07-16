@@ -2,7 +2,6 @@ using UnityEngine;
 using System.Collections.Generic;
 using NWH.VehiclePhysics2;
 
-// 차량의 현재 주행 상태를 정의하는 열거형
 public enum DrivingState
 {
     Normal,
@@ -11,7 +10,6 @@ public enum DrivingState
     SharpTurn
 }
 
-// 인스펙터에서 특정 웨이포인트와 이벤트를 직관적으로 연결하기 위한 클래스
 [System.Serializable]
 public class WaypointEvent
 {
@@ -36,16 +34,28 @@ public class NWHAutonomousDriver : MonoBehaviour
     [Tooltip("인스펙터에서 직접 순서대로 드래그해서 넣는 웨이포인트 배열")]
     public Transform[] waypoints; 
     public int currentWaypointIndex = 0;
-    public float waypointThreshold = 5f; // 웨이포인트 도달 판정 거리
+    public float waypointThreshold = 5f;
     
     [Header("Speed Settings")]
-    public float defaultMaxSpeed = 15f; // 평소 일반 주행 최대 속도 (m/s)
-    public float minCornerSpeed = 5f; // 평소 일반 코너 감속 최소 속도 (m/s)
-    public float steeringSmoothness = 5f; // 핸들 조향 부드러움 정도
+    public float defaultMaxSpeed = 15f;
+    public float minCornerSpeed = 5f;
+    public float steeringSmoothness = 5f;
 
     [Header("Active State Info")]
     public DrivingState currentState = DrivingState.Normal;
-    public float activeSpeedLimit; // 실시간 가변 적용되는 속도 제한값
+    public float activeSpeedLimit;
+
+    [Header("Auto Assign Settings")]
+    [Tooltip("여기에 웨이포인트들의 부모 오브젝트(예: Way (2))를 넣고 아래 버튼을 누르세요.")]
+    public Transform waypointParent;
+
+    [Header("Range Insert Settings")]
+    [Tooltip("삽입을 시작할 배열의 인덱스 (예: Element 26 이라면 26)")]
+    public int insertStartIndex = 26;
+    [Tooltip("삽입할 자식들을 가진 부모 오브젝트 (예: Way (1))")]
+    public Transform insertParent;
+    [Tooltip("역순으로 삽입할지 여부 (Way 11 -> Way 1 순서라면 체크)")]
+    public bool insertReversed = true;
 
     [Header("Waypoint Events Configuration")]
     [Tooltip("특정 웨이포인트마다 발동할 이벤트들을 설정하는 리스트")]
@@ -57,76 +67,73 @@ public class NWHAutonomousDriver : MonoBehaviour
     private void Start()
     {
         activeSpeedLimit = defaultMaxSpeed;
+        
+        if (vehicleController != null && vehicleController.powertrain != null && vehicleController.powertrain.engine != null)
+        {
+            vehicleController.powertrain.engine.StartEngine();
+        }
+
         Debug.Log("차량 주행 시작 - 현재 상태: " + currentState);
     }
 
     private void FixedUpdate()
     {
-        if (waypoints.Length == 0) return;
+        if (waypoints == null || waypoints.Length == 0) return;
 
-        // 1. 상태 타이머 처리 (시간 제한이 있는 이벤트 복구용)
         UpdateStateTimer();
 
-        // 2. 목표 웨이포인트 계산
         Transform targetWaypoint = waypoints[currentWaypointIndex];
+        if (targetWaypoint == null) return;
+
         Vector3 directionToTarget = targetWaypoint.position - transform.position;
-        directionToTarget.y = 0; // 높이 오차 무시
+        directionToTarget.y = 0;
         float distanceToTarget = directionToTarget.magnitude;
 
-        // 3. 조향 (Steering) 계산
         float angleToTarget = Vector3.SignedAngle(transform.forward, directionToTarget, Vector3.up);
         float targetSteering = Mathf.Clamp(angleToTarget / 40f, -1f, 1f); 
         smoothSteering = Mathf.Lerp(smoothSteering, targetSteering, Time.fixedDeltaTime * steeringSmoothness);
 
-        // 4. 상태(State)별 목표 속도(targetStateSpeed) 결정
         float targetStateSpeed = defaultMaxSpeed;
 
         switch (currentState)
         {
             case DrivingState.Normal:
-                // 일반 주행 상태: 코너 곡률에 따라 부드럽게 감속 연산 적용
                 float cornerSeverity = Mathf.Clamp01(Mathf.Abs(angleToTarget) / 90f);
                 targetStateSpeed = Mathf.Lerp(defaultMaxSpeed, minCornerSpeed, cornerSeverity);
                 break;
 
             case DrivingState.Acceleration:
-                // 급가속 상태: 설정된 높은 타겟 속도 유지
                 targetStateSpeed = activeSpeedLimit; 
                 break;
 
             case DrivingState.EmergencyStop:
-                // 급정거 상태: 목표 속도 0
                 targetStateSpeed = 0f;
                 break;
 
             case DrivingState.SharpTurn:
-                // 급커브 구간 고속 주행: 자동 감속을 우회하여 설정된 빠른 속도를 유지
                 targetStateSpeed = activeSpeedLimit;
                 break;
         }
 
-        // 5. 속도 변화 보간 (가속/감속/급정거에 따른 변화율 차등 적용)
         float interpolationSpeed;
         if (currentState == DrivingState.EmergencyStop)
         {
-            interpolationSpeed = 20f; // 급정거 시에는 극도로 빠르게 속도를 깎음
+            interpolationSpeed = 20f;
         }
         else if (activeSpeedLimit > targetStateSpeed)
         {
-            interpolationSpeed = 1.5f; // 급가속 후 Normal 복귀 시 서서히 감속되도록 완만한 보간율 설정
+            interpolationSpeed = 1.5f;
         }
         else
         {
-            interpolationSpeed = 8f; // 일반적인 가속은 빠르게 반응
+            interpolationSpeed = 8f;
         }
 
-        // 실시간 속도 제한을 목표치로 서서히 변경 (가속/급커브 진입 시점에는 즉시 값 반영)
         if (currentState != DrivingState.Acceleration && currentState != DrivingState.SharpTurn)
         {
             activeSpeedLimit = Mathf.Lerp(activeSpeedLimit, targetStateSpeed, Time.fixedDeltaTime * interpolationSpeed);
         }
 
-        // 6. NWH 차량 입력 연산 및 반영
         float currentSpeed = vehicleController.Speed;
         float speedError = activeSpeedLimit - currentSpeed;
         
@@ -135,7 +142,6 @@ public class NWHAutonomousDriver : MonoBehaviour
 
         if (currentState == DrivingState.EmergencyStop)
         {
-            // 급정거일 경우 스로틀 즉시 차단 및 브레이크 최대 입력
             throttleInput = 0f;
             brakeInput = 1f;
         }
@@ -152,10 +158,8 @@ public class NWHAutonomousDriver : MonoBehaviour
         vehicleController.input.Throttle = throttleInput;
         vehicleController.input.Brakes = brakeInput;
 
-        // 7. 웨이포인트 교체 및 이벤트 검사
         if (distanceToTarget < waypointThreshold)
         {
-            // 다음 웨이포인트로 넘어가기 전, 현재 도달한 웨이포인트에 걸린 이벤트가 있는지 체크
             CheckWaypointEvent(waypoints[currentWaypointIndex]);
             currentWaypointIndex = (currentWaypointIndex + 1) % waypoints.Length;
         }
@@ -193,5 +197,68 @@ public class NWHAutonomousDriver : MonoBehaviour
         activeSpeedLimit = ev.targetSpeed;
 
         Debug.Log("이벤트 발동! - 웨이포인트: " + ev.waypoint.name + " | 현재 상태: " + currentState + " | 목표 속도: " + ev.targetSpeed + "m/s | 지속 시간: " + ev.duration + "초");
+    }
+
+    [ContextMenu("웨이포인트 순서 뒤집기 (Reverse)")]
+    public void ReverseArrayOrder()
+    {
+        if (waypoints != null && waypoints.Length > 0)
+        {
+            System.Array.Reverse(waypoints);
+            Debug.Log("웨이포인트 배열 순서가 완벽하게 거꾸로 변경되었습니다!");
+        }
+    }
+
+    [ContextMenu("웨이포인트 자식들 자동 할당 (Auto Assign)")]
+    public void AutoAssignWaypoints()
+    {
+        if (waypointParent != null)
+        {
+            int childCount = waypointParent.childCount;
+            waypoints = new Transform[childCount];
+
+            for (int i = 0; i < childCount; i++)
+            {
+                waypoints[i] = waypointParent.GetChild(i);
+            }
+            
+            Debug.Log(childCount + "개의 웨이포인트가 자동으로 할당되었습니다!");
+        }
+        else
+        {
+            Debug.LogWarning("먼저 인스펙터의 Waypoint Parent 칸에 부모 오브젝트를 넣어주세요.");
+        }
+    }
+
+    [ContextMenu("특정 인덱스에 자식들 삽입하기 (Insert Range)")]
+    public void InsertChildrenRange()
+    {
+        if (insertParent == null)
+        {
+            Debug.LogWarning("먼저 인스펙터의 Insert Parent 칸에 부모 오브젝트를 넣어주세요.");
+            return;
+        }
+
+        int childCount = insertParent.childCount;
+        int requiredLength = insertStartIndex + childCount;
+
+        // 기존 배열 크기가 부족하면 자동으로 크기 확장
+        if (waypoints == null)
+        {
+            waypoints = new Transform[requiredLength];
+        }
+        else if (waypoints.Length < requiredLength)
+        {
+            System.Array.Resize(ref waypoints, requiredLength);
+        }
+
+        for (int i = 0; i < childCount; i++)
+        {
+            // insertReversed가 true이면 마지막 자식(11번)부터 역순으로 가져와 차례대로 넣음
+            int childIndex = insertReversed ? (childCount - 1 - i) : i;
+            waypoints[insertStartIndex + i] = insertParent.GetChild(childIndex);
+        }
+
+        Debug.Log("Element " + insertStartIndex + "부터 " + childCount + "개의 자식 오브젝트가 순서대로 삽입되었습니다.");
     }
 }

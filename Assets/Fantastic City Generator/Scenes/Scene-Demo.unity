@@ -162850,43 +162850,40 @@ MonoBehaviour:
   - {fileID: 309493601}
   - {fileID: 1102951808}
   - {fileID: 602949594}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 1316000162}
-  - {fileID: 602949594}
-  - {fileID: 1102951808}
-  - {fileID: 309493601}
+  - {fileID: 1379213978}
+  - {fileID: 283216875}
+  - {fileID: 1059122011}
+  - {fileID: 686925822}
+  - {fileID: 85578520}
+  - {fileID: 170476125}
+  - {fileID: 544685091}
+  - {fileID: 1497867926}
+  - {fileID: 1168767902}
+  - {fileID: 1494784899}
+  - {fileID: 1040184507}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
+  - {fileID: 1659277412}
   currentWaypointIndex: 0
   waypointThreshold: 5
   defaultMaxSpeed: 15
@@ -162894,6 +162891,10 @@ MonoBehaviour:
   steeringSmoothness: 5
   currentState: 0
   activeSpeedLimit: 0
+  waypointParent: {fileID: 0}
+  insertStartIndex: 26
+  insertParent: {fileID: 1659277412}
+  insertReversed: 1
   waypointEvents:
   - waypoint: {fileID: 906802555}
     targetState: 2
@@ -460946,7 +460947,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 253754859224551804, guid: 5eae70b9cea8b154799792b720066bf1, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0
+      value: 0.09
       objectReference: {fileID: 0}
     - target: {fileID: 253754859224551804, guid: 5eae70b9cea8b154799792b720066bf1, type: 3}
       propertyPath: m_LocalPosition.z
