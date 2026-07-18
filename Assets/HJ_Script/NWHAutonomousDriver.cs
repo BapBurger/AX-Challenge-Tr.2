@@ -13,33 +13,49 @@ public enum DrivingState
 [System.Serializable]
 public class WaypointEvent
 {
-    [Tooltip("이벤트를 발동시킬 웨이포인트 오브젝트")]
-    public Transform waypoint;
-    
-    [Tooltip("해당 웨이포인트를 지날 때 변경할 차량의 상태")]
+    public int targetIndex;
     public DrivingState targetState;
-    
-    [Tooltip("해당 상태에서의 목표 속도 (m/s)")]
     public float targetSpeed;
-    
-    [Tooltip("이 상태를 유지할 시간 (초 단위). 0 이하로 설정하면 다음 이벤트 웨이포인트를 만날 때까지 상태가 계속 유지됩니다.")]
+    [Tooltip("브레이크 세기 (낮을수록 부드럽게 감속. 기본값 1.5)")]
+    public float brakeIntensity = 1.5f;
     public float duration;
+}
+
+[System.Serializable]
+public class ObstacleEvent
+{
+    [Tooltip("코너 시작점이나 방지턱이 위치한 실제 웨이포인트 번호")]
+    public int obstacleIndex;
+
+    [Tooltip("해당 방지턱 도달 몇 초 전에 감속을 시작할지 (실시간 속도 기반 계산)")]
+    public float secondsBeforeTrigger = 3f;
+
+    [Tooltip("감속할 목표 속도 (m/s)")]
+    public float targetSpeed = 5f;
+
+    [Tooltip("브레이크 세기 (낮을수록 부드럽게 감속, 높을수록 급정거. 기본값 1.5)")]
+    public float brakeIntensity = 1.5f;
+
+    [Tooltip("방지턱/코너를 밟고 난 후 몇 초 뒤에 원래 속도로 가속할지")]
+    public float holdTimeAfterPass = 2f;
+
+    // 내부 계산용 변수 (인스펙터에 보이지 않음)
+    [HideInInspector] public bool isBraking = false;
+    [HideInInspector] public bool hasPassed = false;
 }
 
 public class NWHAutonomousDriver : MonoBehaviour
 {
     public VehicleController vehicleController;
-    
+
     [Header("Path Settings")]
-    [Tooltip("인스펙터에서 직접 순서대로 드래그해서 넣는 웨이포인트 배열")]
     public Transform[] waypoints; 
     public int currentWaypointIndex = 0;
-    public float waypointThreshold = 5f;
+    public float waypointThreshold = 8f;
 
-    [Header("Path Offset & Loop Settings")]
-    [Tooltip("웨이포인트 기준 오른쪽으로 오프셋할 거리 (미터 단위). 음수 입력 시 왼쪽으로 이동합니다.")]
+    [Header("Path Offset & Smoothing")]
     public float pathRightOffset = 1.5f; 
-    [Tooltip("마지막 웨이포인트에 도달했을 때 다시 첫 번째 웨이포인트로 이동하여 무한 주행할지 여부")]
+    public float targetSmoothingSpeed = 3f;
     public bool loopPath = true;
     
     [Header("Speed Settings")]
@@ -47,39 +63,50 @@ public class NWHAutonomousDriver : MonoBehaviour
     public float minCornerSpeed = 5f;
     public float steeringSmoothness = 5f;
 
-    [Header("Active State Info")]
+    [Header("Active State & Speed Monitor")]
     public DrivingState currentState = DrivingState.Normal;
+    [Tooltip("현재 실시간으로 맞춰가고 있는 제한 속도")]
     public float activeSpeedLimit;
+    
+    [Space(10)]
+    [Tooltip("현재 차량의 실시간 속도 (m/s)")]
+    public float currentSpeedMeterPerSec; 
+    [Tooltip("현재 차량의 실시간 속도 (km/h)")]
+    public float currentSpeedKmPerHour;
 
     [Header("Auto Assign Settings")]
-    [Tooltip("여기에 웨이포인트들의 부모 오브젝트(예: Way (2))를 넣고 아래 버튼을 누르세요.")]
     public Transform waypointParent;
 
     [Header("Range Insert Settings")]
-    [Tooltip("삽입을 시작할 배열의 인덱스 (예: Element 26 이라면 26)")]
     public int insertStartIndex = 26;
-    [Tooltip("삽입할 자식들을 가진 부모 오브젝트 (예: Way (1))")]
     public Transform insertParent;
-    [Tooltip("역순으로 삽입할지 여부 (Way 11 -> Way 1 순서라면 체크)")]
     public bool insertReversed = true;
 
-    [Header("Waypoint Events Configuration")]
-    [Tooltip("특정 웨이포인트마다 발동할 이벤트들을 설정하는 리스트")]
+    [Header("General Waypoint Events")]
     public List<WaypointEvent> waypointEvents = new List<WaypointEvent>();
+
+    [Header("Obstacle & Corner Auto Events")]
+    public List<ObstacleEvent> obstacleEvents = new List<ObstacleEvent>();
 
     private float stateTimer = 0f;
     private float smoothSteering = 0f;
 
+    private Vector3 smoothedTargetPosition;
+    private bool isTargetInitialized = false;
+
+    // 브레이크 세기 제어를 위한 내부 변수
+    [HideInInspector] public float currentTargetSpeed;
+    [HideInInspector] public float activeBrakeIntensity = 1.5f;
+
     private void Start()
     {
         activeSpeedLimit = defaultMaxSpeed;
+        currentTargetSpeed = defaultMaxSpeed;
         
         if (vehicleController != null && vehicleController.powertrain != null && vehicleController.powertrain.engine != null)
         {
             vehicleController.powertrain.engine.StartEngine();
         }
-
-        Debug.Log("차량 주행 시작 - 현재 상태: " + currentState);
     }
 
     private void FixedUpdate()
@@ -91,46 +118,84 @@ public class NWHAutonomousDriver : MonoBehaviour
         Transform targetWaypoint = waypoints[currentWaypointIndex];
         if (targetWaypoint == null) return;
 
-        // --- [핵심 추가] 우측 오프셋 위치 계산 ---
-        Vector3 targetPosition = targetWaypoint.position;
+        Vector3 rawTargetPosition = targetWaypoint.position;
 
         if (pathRightOffset != 0f && waypoints.Length > 1)
         {
-            Transform prevWaypoint;
-            if (currentWaypointIndex == 0)
-            {
-                // 첫 번째 웨이포인트일 때는 마지막 웨이포인트를 이전 지점으로 활용
-                prevWaypoint = waypoints[waypoints.Length - 1];
-            }
-            else
-            {
-                prevWaypoint = waypoints[currentWaypointIndex - 1];
-            }
-
+            Transform prevWaypoint = (currentWaypointIndex == 0) ? waypoints[waypoints.Length - 1] : waypoints[currentWaypointIndex - 1];
+            
             if (prevWaypoint != null)
             {
-                // 도로 세그먼트의 진행 방향 벡터를 구합니다.
-                Vector3 pathDirection = (targetWaypoint.position - prevWaypoint.position).normalized;
-                pathDirection.y = 0; // 평면상의 수평 오프셋만 계산하기 위함
-
-                // 외적(Cross Product)을 활용해 도로 진행 방향 대비 수직인 우측 방향 벡터 산출
+                Vector3 pathDirection = (rawTargetPosition - prevWaypoint.position).normalized;
+                pathDirection.y = 0; 
                 Vector3 rightDirection = Vector3.Cross(Vector3.up, pathDirection).normalized;
-
-                // 목표 웨이포인트 위치에서 오른쪽으로 지정한 오프셋만큼 평행 이동
-                targetPosition += rightDirection * pathRightOffset;
+                rawTargetPosition += rightDirection * pathRightOffset;
             }
         }
 
-        Vector3 directionToTarget = targetPosition - transform.position;
-        directionToTarget.y = 0;
-        float distanceToTarget = directionToTarget.magnitude;
+        if (!isTargetInitialized)
+        {
+            smoothedTargetPosition = rawTargetPosition;
+            isTargetInitialized = true;
+        }
 
-        // 조향 (Steering) 계산
-        float angleToTarget = Vector3.SignedAngle(transform.forward, directionToTarget, Vector3.up);
-        float targetSteering = Mathf.Clamp(angleToTarget / 40f, -1f, 1f); 
-        smoothSteering = Mathf.Lerp(smoothSteering, targetSteering, Time.fixedDeltaTime * steeringSmoothness);
+        smoothedTargetPosition = Vector3.Lerp(smoothedTargetPosition, rawTargetPosition, Time.fixedDeltaTime * targetSmoothingSpeed);
 
-        // 상태별 속도 결정
+        Vector3 smoothDirectionToTarget = smoothedTargetPosition - transform.position;
+        smoothDirectionToTarget.y = 0;
+        
+        Vector3 realDirectionToTarget = rawTargetPosition - transform.position;
+        realDirectionToTarget.y = 0;
+        float distanceToTarget = realDirectionToTarget.magnitude;
+
+        float dotProduct = Vector3.Dot(transform.forward, realDirectionToTarget.normalized);
+        float angleToTarget = Vector3.SignedAngle(transform.forward, smoothDirectionToTarget, Vector3.up);
+
+        if (Mathf.Abs(angleToTarget) < 1.5f)
+        {
+            angleToTarget = 0f; 
+        }
+
+        float currentSpeed = vehicleController.Speed;
+        currentSpeedMeterPerSec = currentSpeed; 
+        currentSpeedKmPerHour = currentSpeed * 3.6f;
+
+        float safeSpeed = Mathf.Max(currentSpeed, 1f); 
+        foreach (var obs in obstacleEvents)
+        {
+            if (!obs.hasPassed && currentWaypointIndex <= obs.obstacleIndex)
+            {
+                float distToObs = GetDistanceToWaypoint(obs.obstacleIndex);
+                if (distToObs >= 0f)
+                {
+                    float timeToArrival = distToObs / safeSpeed;
+                    
+                    if (!obs.isBraking && timeToArrival <= obs.secondsBeforeTrigger)
+                    {
+                        obs.isBraking = true;
+                        TriggerEvent(DrivingState.Acceleration, obs.targetSpeed, 0f, obs.brakeIntensity);
+                    }
+                }
+            }
+        }
+
+        float currentSteeringSensitivity = 40f; 
+        float currentSteeringSpeed = steeringSmoothness;
+
+        if (currentState == DrivingState.SharpTurn)
+        {
+            currentSteeringSensitivity = 15f; 
+            currentSteeringSpeed = 20f;       
+        }
+        else if (currentSpeed > 10f)
+        {
+            currentSteeringSensitivity = 60f; 
+            currentSteeringSpeed = 3f;        
+        }
+
+        float targetSteering = Mathf.Clamp(angleToTarget / currentSteeringSensitivity, -1f, 1f); 
+        smoothSteering = Mathf.Lerp(smoothSteering, targetSteering, Time.fixedDeltaTime * currentSteeringSpeed);
+
         float targetStateSpeed = defaultMaxSpeed;
 
         switch (currentState)
@@ -139,41 +204,21 @@ public class NWHAutonomousDriver : MonoBehaviour
                 float cornerSeverity = Mathf.Clamp01(Mathf.Abs(angleToTarget) / 90f);
                 targetStateSpeed = Mathf.Lerp(defaultMaxSpeed, minCornerSpeed, cornerSeverity);
                 break;
-
             case DrivingState.Acceleration:
-                targetStateSpeed = activeSpeedLimit; 
+                targetStateSpeed = currentTargetSpeed; 
                 break;
-
             case DrivingState.EmergencyStop:
                 targetStateSpeed = 0f;
                 break;
-
             case DrivingState.SharpTurn:
-                targetStateSpeed = activeSpeedLimit;
+                targetStateSpeed = currentTargetSpeed;
                 break;
         }
 
-        // 가감속 보간 연산
-        float interpolationSpeed;
-        if (currentState == DrivingState.EmergencyStop)
-        {
-            interpolationSpeed = 20f;
-        }
-        else if (activeSpeedLimit > targetStateSpeed)
-        {
-            interpolationSpeed = 1.5f;
-        }
-        else
-        {
-            interpolationSpeed = 8f;
-        }
+        // --- [핵심 수정] 브레이크 세기를 반영하여 목표 속도로 부드럽게 감속 ---
+        float interpolationSpeed = (currentState == DrivingState.EmergencyStop) ? 20f : (activeSpeedLimit > targetStateSpeed ? activeBrakeIntensity : 8f);
+        activeSpeedLimit = Mathf.Lerp(activeSpeedLimit, targetStateSpeed, Time.fixedDeltaTime * interpolationSpeed);
 
-        if (currentState != DrivingState.Acceleration && currentState != DrivingState.SharpTurn)
-        {
-            activeSpeedLimit = Mathf.Lerp(activeSpeedLimit, targetStateSpeed, Time.fixedDeltaTime * interpolationSpeed);
-        }
-
-        float currentSpeed = vehicleController.Speed;
         float speedError = activeSpeedLimit - currentSpeed;
         
         float throttleInput = 0f;
@@ -182,7 +227,8 @@ public class NWHAutonomousDriver : MonoBehaviour
         if (currentState == DrivingState.EmergencyStop)
         {
             throttleInput = 0f;
-            brakeInput = 1f;
+            if (currentSpeed > 0.5f) brakeInput = 1f;
+            else brakeInput = 0f;
         }
         else if (speedError > 0)
         {
@@ -191,28 +237,32 @@ public class NWHAutonomousDriver : MonoBehaviour
         else
         {
             brakeInput = Mathf.Clamp01(-speedError / 5f);
+            if (activeSpeedLimit < 0.5f && currentSpeed < 0.5f) brakeInput = 0f;
         }
 
         vehicleController.input.Steering = smoothSteering;
         vehicleController.input.Throttle = throttleInput;
         vehicleController.input.Brakes = brakeInput;
 
-        // --- [핵심 수정] 웨이포인트 갱신 및 루프 처리 ---
-        if (distanceToTarget < waypointThreshold)
+        if (distanceToTarget < waypointThreshold || (dotProduct < 0f && distanceToTarget < waypointThreshold * 2f))
         {
-            CheckWaypointEvent(waypoints[currentWaypointIndex]);
+            CheckWaypointEvent(currentWaypointIndex);
 
             if (currentWaypointIndex == waypoints.Length - 1)
             {
                 if (loopPath)
                 {
-                    currentWaypointIndex = 0; // 무한 반복을 위해 처음(index 0)으로 복귀
-                    Debug.Log("마지막 웨이포인트를 통과했습니다. 처음 경로로 루프 주행을 시작합니다.");
+                    currentWaypointIndex = 0; 
+                    
+                    foreach (var obs in obstacleEvents)
+                    {
+                        obs.isBraking = false;
+                        obs.hasPassed = false;
+                    }
                 }
                 else
                 {
-                    currentState = DrivingState.EmergencyStop; // 루프가 꺼져 있으면 비상 정지
-                    Debug.Log("마지막 웨이포인트에 도달하여 정지합니다.");
+                    currentState = DrivingState.EmergencyStop; 
                 }
             }
             else
@@ -229,41 +279,59 @@ public class NWHAutonomousDriver : MonoBehaviour
             stateTimer -= Time.fixedDeltaTime;
             if (stateTimer <= 0f)
             {
-                Debug.Log("이벤트 지속시간 종료 - Normal 상태로 복구 시작 (서서히 감속)");
                 currentState = DrivingState.Normal;
+                activeBrakeIntensity = 1.5f;
             }
         }
     }
 
-    private void CheckWaypointEvent(Transform passedWaypoint)
+    private void CheckWaypointEvent(int passedIndex)
     {
         foreach (var ev in waypointEvents)
         {
-            if (ev.waypoint == passedWaypoint)
+            if (ev.targetIndex == passedIndex)
             {
-                TriggerEvent(ev);
+                TriggerEvent(ev.targetState, ev.targetSpeed, ev.duration, ev.brakeIntensity);
                 break;
+            }
+        }
+
+        foreach (var obs in obstacleEvents)
+        {
+            if (passedIndex == obs.obstacleIndex)
+            {
+                TriggerEvent(DrivingState.Acceleration, obs.targetSpeed, obs.holdTimeAfterPass, 1.5f);
+                obs.isBraking = false;
+                obs.hasPassed = true; 
             }
         }
     }
 
-    private void TriggerEvent(WaypointEvent ev)
+    private void TriggerEvent(DrivingState state, float speed, float duration, float brakePower)
     {
-        currentState = ev.targetState;
-        stateTimer = ev.duration;
-        activeSpeedLimit = ev.targetSpeed;
+        currentState = state;
+        currentTargetSpeed = speed;
+        stateTimer = duration;
+        activeBrakeIntensity = brakePower;
+    }
 
-        Debug.Log("이벤트 발동! - 웨이포인트: " + ev.waypoint.name + " | 현재 상태: " + currentState + " | 목표 속도: " + ev.targetSpeed + "m/s | 지속 시간: " + ev.duration + "초");
+    private float GetDistanceToWaypoint(int targetIdx)
+    {
+        if (targetIdx < currentWaypointIndex || targetIdx >= waypoints.Length) return -1f;
+
+        float distance = Vector3.Distance(transform.position, waypoints[currentWaypointIndex].position);
+        
+        for (int i = currentWaypointIndex; i < targetIdx; i++)
+        {
+            distance += Vector3.Distance(waypoints[i].position, waypoints[i+1].position);
+        }
+        return distance;
     }
 
     [ContextMenu("웨이포인트 순서 뒤집기 (Reverse)")]
     public void ReverseArrayOrder()
     {
-        if (waypoints != null && waypoints.Length > 0)
-        {
-            System.Array.Reverse(waypoints);
-            Debug.Log("웨이포인트 배열 순서가 완벽하게 거꾸로 변경되었습니다!");
-        }
+        if (waypoints != null && waypoints.Length > 0) System.Array.Reverse(waypoints);
     }
 
     [ContextMenu("웨이포인트 자식들 자동 할당 (Auto Assign)")]
@@ -273,47 +341,24 @@ public class NWHAutonomousDriver : MonoBehaviour
         {
             int childCount = waypointParent.childCount;
             waypoints = new Transform[childCount];
-
-            for (int i = 0; i < childCount; i++)
-            {
-                waypoints[i] = waypointParent.GetChild(i);
-            }
-            
-            Debug.Log(childCount + "개의 웨이포인트가 자동으로 할당되었습니다!");
-        }
-        else
-        {
-            Debug.LogWarning("먼저 인스펙터의 Waypoint Parent 칸에 부모 오브젝트를 넣어주세요.");
+            for (int i = 0; i < childCount; i++) waypoints[i] = waypointParent.GetChild(i);
         }
     }
 
     [ContextMenu("특정 인덱스에 자식들 삽입하기 (Insert Range)")]
     public void InsertChildrenRange()
     {
-        if (insertParent == null)
-        {
-            Debug.LogWarning("먼저 인스펙터의 Insert Parent 칸에 부모 오브젝트를 넣어주세요.");
-            return;
-        }
-
+        if (insertParent == null) return;
         int childCount = insertParent.childCount;
         int requiredLength = insertStartIndex + childCount;
 
-        if (waypoints == null)
-        {
-            waypoints = new Transform[requiredLength];
-        }
-        else if (waypoints.Length < requiredLength)
-        {
-            System.Array.Resize(ref waypoints, requiredLength);
-        }
+        if (waypoints == null) waypoints = new Transform[requiredLength];
+        else if (waypoints.Length < requiredLength) System.Array.Resize(ref waypoints, requiredLength);
 
         for (int i = 0; i < childCount; i++)
         {
             int childIndex = insertReversed ? (childCount - 1 - i) : i;
             waypoints[insertStartIndex + i] = insertParent.GetChild(childIndex);
         }
-
-        Debug.Log("Element " + insertStartIndex + "부터 " + childCount + "개의 자식 오브젝트가 순서대로 삽입되었습니다.");
     }
 }
