@@ -164086,6 +164086,36 @@ MonoBehaviour:
     targetSpeed: 20
     brakeIntensity: 1.5
     duration: 4
+  - targetIndex: 127
+    targetState: 1
+    targetSpeed: 50
+    brakeIntensity: 1.5
+    duration: 3
+  - targetIndex: 138
+    targetState: 2
+    targetSpeed: 0
+    brakeIntensity: 1.5
+    duration: 3
+  - targetIndex: 153
+    targetState: 1
+    targetSpeed: 50
+    brakeIntensity: 1.5
+    duration: 3
+  - targetIndex: 158
+    targetState: 2
+    targetSpeed: 0
+    brakeIntensity: 1.5
+    duration: 3
+  - targetIndex: 105
+    targetState: 2
+    targetSpeed: 0
+    brakeIntensity: 1.5
+    duration: 3
+  - targetIndex: 102
+    targetState: 1
+    targetSpeed: 50
+    brakeIntensity: 1.5
+    duration: 3
   obstacleEvents:
   - obstacleIndex: 2
     secondsBeforeTrigger: 1
