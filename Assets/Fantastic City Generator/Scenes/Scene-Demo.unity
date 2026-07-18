@@ -335167,7 +335167,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &440623356
 Transform:
   m_ObjectHideFlags: 0
@@ -969232,9 +969232,6 @@ PrefabInstance:
       insertIndex: 0
       addedObject: {fileID: 2131540863}
     - targetCorrespondingSourceObject: {fileID: 2663820384133293197, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
-      insertIndex: 1
-      addedObject: {fileID: 1748912131}
-    - targetCorrespondingSourceObject: {fileID: 2663820384133293197, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
       insertIndex: -1
       addedObject: {fileID: 440623356}
     m_AddedComponents:
@@ -1158709,7 +1158706,8 @@ Transform:
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 1748912131}
   m_Father: {fileID: 1056159933}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!20 &1528970968
@@ -1324822,7 +1324820,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &1748912131
 Transform:
   m_ObjectHideFlags: 0
@@ -1324831,12 +1324829,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1748912130}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: 6.5775163e-13, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 213210830}
+  m_Father: {fileID: 1528970967}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1749043520
 GameObject:
@@ -1619264,7 +1619262,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!114 &2131540859
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1619423,7 +1619421,7 @@ Transform:
   m_GameObject: {fileID: 2131540858}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: -0.3, y: 1.056, z: -1.212}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
