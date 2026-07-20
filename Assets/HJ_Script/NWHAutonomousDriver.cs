@@ -44,6 +44,16 @@ public class ObstacleEvent
     [HideInInspector] public bool hasPassed = false;
 }
 
+[System.Serializable]
+public class SmoothCornerEvent
+{
+    [Tooltip("부드러운 곡선 추적을 시작할 웨이포인트 인덱스입니다.")]
+    [Min(0)] public int startIndex;
+
+    [Tooltip("부드러운 곡선 추적을 끝낼 웨이포인트 인덱스입니다.")]
+    [Min(1)] public int endIndex = 1;
+}
+
 public class NWHAutonomousDriver : MonoBehaviour
 {
     public VehicleController vehicleController;
@@ -88,11 +98,16 @@ public class NWHAutonomousDriver : MonoBehaviour
     [Header("Obstacle & Corner Auto Events")]
     public List<ObstacleEvent> obstacleEvents = new List<ObstacleEvent>();
 
+    [Header("Smooth Corner Events")]
+    [Tooltip("시작/끝 인덱스 사이를 연속 곡선으로 추적합니다. 원본 웨이포인트 배열과 이벤트 인덱스는 바뀌지 않습니다.")]
+    public List<SmoothCornerEvent> smoothCornerEvents = new List<SmoothCornerEvent>();
+
     private float stateTimer = 0f;
     private float smoothSteering = 0f;
 
     private Vector3 smoothedTargetPosition;
     private bool isTargetInitialized = false;
+    private readonly List<Vector3> smoothCornerSamples = new List<Vector3>(128);
 
     // 브레이크 세기 제어를 위한 내부 변수
     [HideInInspector] public float currentTargetSpeed;
@@ -118,19 +133,15 @@ public class NWHAutonomousDriver : MonoBehaviour
         Transform targetWaypoint = waypoints[currentWaypointIndex];
         if (targetWaypoint == null) return;
 
-        Vector3 rawTargetPosition = targetWaypoint.position;
+        Vector3 regularTargetPosition = GetRegularTargetPosition(currentWaypointIndex);
+        Vector3 rawTargetPosition = regularTargetPosition;
 
-        if (pathRightOffset != 0f && waypoints.Length > 1)
+        SmoothCornerEvent activeSmoothCorner = GetActiveSmoothCornerEvent(currentWaypointIndex);
+        if (activeSmoothCorner != null)
         {
-            Transform prevWaypoint = (currentWaypointIndex == 0) ? waypoints[waypoints.Length - 1] : waypoints[currentWaypointIndex - 1];
-            
-            if (prevWaypoint != null)
-            {
-                Vector3 pathDirection = (rawTargetPosition - prevWaypoint.position).normalized;
-                pathDirection.y = 0; 
-                Vector3 rightDirection = Vector3.Cross(Vector3.up, pathDirection).normalized;
-                rawTargetPosition += rightDirection * pathRightOffset;
-            }
+            Vector3 smoothCornerTarget;
+            if (TryGetSmoothCornerTarget(activeSmoothCorner, regularTargetPosition, out smoothCornerTarget))
+                rawTargetPosition = smoothCornerTarget;
         }
 
         if (!isTargetInitialized)
@@ -144,7 +155,9 @@ public class NWHAutonomousDriver : MonoBehaviour
         Vector3 smoothDirectionToTarget = smoothedTargetPosition - transform.position;
         smoothDirectionToTarget.y = 0;
         
-        Vector3 realDirectionToTarget = rawTargetPosition - transform.position;
+        // 웨이포인트 통과 판정은 원본 인덱스의 위치를 사용합니다.
+        // 곡선의 Look Ahead 목표를 사용하면 먼 점을 바라보므로 통과 판정과 분리해야 합니다.
+        Vector3 realDirectionToTarget = regularTargetPosition - transform.position;
         realDirectionToTarget.y = 0;
         float distanceToTarget = realDirectionToTarget.magnitude;
 
@@ -270,6 +283,228 @@ public class NWHAutonomousDriver : MonoBehaviour
                 currentWaypointIndex++;
             }
         }
+    }
+
+    private Vector3 GetRegularTargetPosition(int waypointIndex)
+    {
+        Vector3 targetPosition = waypoints[waypointIndex].position;
+
+        if (pathRightOffset == 0f || waypoints.Length < 2)
+            return targetPosition;
+
+        int previousIndex = waypointIndex == 0 ? waypoints.Length - 1 : waypointIndex - 1;
+        Transform previousWaypoint = waypoints[previousIndex];
+        if (previousWaypoint == null)
+            return targetPosition;
+
+        Vector3 pathDirection = targetPosition - previousWaypoint.position;
+        pathDirection.y = 0f;
+        if (pathDirection.sqrMagnitude < 0.0001f)
+            return targetPosition;
+
+        Vector3 rightDirection = Vector3.Cross(Vector3.up, pathDirection.normalized);
+        return targetPosition + rightDirection * pathRightOffset;
+    }
+
+    private SmoothCornerEvent GetActiveSmoothCornerEvent(int waypointIndex)
+    {
+        if (smoothCornerEvents == null)
+            return null;
+
+        foreach (SmoothCornerEvent cornerEvent in smoothCornerEvents)
+        {
+            if (cornerEvent == null)
+                continue;
+
+            int startIndex = Mathf.Clamp(cornerEvent.startIndex, 0, waypoints.Length - 1);
+            int endIndex = Mathf.Clamp(cornerEvent.endIndex, 0, waypoints.Length - 1);
+            if (startIndex < endIndex && waypointIndex >= startIndex && waypointIndex <= endIndex)
+                return cornerEvent;
+        }
+
+        return null;
+    }
+
+    private bool TryGetSmoothCornerTarget(
+        SmoothCornerEvent cornerEvent,
+        Vector3 regularTargetPosition,
+        out Vector3 blendedTargetPosition
+    )
+    {
+        blendedTargetPosition = regularTargetPosition;
+
+        int startIndex = Mathf.Clamp(cornerEvent.startIndex, 0, waypoints.Length - 1);
+        int endIndex = Mathf.Clamp(cornerEvent.endIndex, 0, waypoints.Length - 1);
+        if (startIndex >= endIndex)
+            return false;
+
+        smoothCornerSamples.Clear();
+        // 사용자가 웨이포인트 간 거리를 계산하지 않아도 되도록 현재 경로 설정에서
+        // 곡선 해상도를 자동 결정합니다. 현재 waypointThreshold가 7이면 약 1.4m입니다.
+        float sampleSpacing = Mathf.Clamp(waypointThreshold * 0.2f, 0.75f, 2f);
+
+        for (int segmentIndex = startIndex; segmentIndex < endIndex; segmentIndex++)
+        {
+            if (waypoints[segmentIndex] == null || waypoints[segmentIndex + 1] == null)
+                return false;
+
+            Vector3 p1 = waypoints[segmentIndex].position;
+            Vector3 p2 = waypoints[segmentIndex + 1].position;
+            Vector3 p0 = segmentIndex > 0 && waypoints[segmentIndex - 1] != null
+                ? waypoints[segmentIndex - 1].position
+                : p1 + (p1 - p2);
+            Vector3 p3 = segmentIndex + 2 < waypoints.Length && waypoints[segmentIndex + 2] != null
+                ? waypoints[segmentIndex + 2].position
+                : p2 + (p2 - p1);
+
+            int sampleCount = Mathf.Max(2, Mathf.CeilToInt(Vector3.Distance(p1, p2) / sampleSpacing));
+            int firstSample = segmentIndex == startIndex ? 0 : 1;
+            for (int sampleIndex = firstSample; sampleIndex <= sampleCount; sampleIndex++)
+            {
+                float t = sampleIndex / (float)sampleCount;
+                smoothCornerSamples.Add(EvaluateCentripetalCatmullRom(p0, p1, p2, p3, t));
+            }
+        }
+
+        if (smoothCornerSamples.Count < 2)
+            return false;
+
+        float closestDistanceFromStart = 0f;
+        float totalCurveLength = 0f;
+        float closestDistanceSqr = float.MaxValue;
+
+        for (int sampleIndex = 0; sampleIndex < smoothCornerSamples.Count - 1; sampleIndex++)
+        {
+            Vector3 segmentStart = smoothCornerSamples[sampleIndex];
+            Vector3 segmentEnd = smoothCornerSamples[sampleIndex + 1];
+            Vector3 flatSegment = segmentEnd - segmentStart;
+            flatSegment.y = 0f;
+            float segmentLength = flatSegment.magnitude;
+            if (segmentLength < 0.0001f)
+                continue;
+
+            Vector3 toVehicle = transform.position - segmentStart;
+            toVehicle.y = 0f;
+            float segmentT = Mathf.Clamp01(Vector3.Dot(toVehicle, flatSegment) / flatSegment.sqrMagnitude);
+            Vector3 closestPoint = Vector3.Lerp(segmentStart, segmentEnd, segmentT);
+            Vector3 difference = transform.position - closestPoint;
+            difference.y = 0f;
+            float distanceSqr = difference.sqrMagnitude;
+
+            if (distanceSqr < closestDistanceSqr)
+            {
+                closestDistanceSqr = distanceSqr;
+                closestDistanceFromStart = totalCurveLength + segmentLength * segmentT;
+            }
+
+            totalCurveLength += segmentLength;
+        }
+
+        // 속도가 빠를수록 더 먼 지점을 바라보고, 저속에서는 너무 멀리 보지 않게 제한합니다.
+        float automaticLookAheadDistance = Mathf.Clamp(
+            Mathf.Abs(vehicleController.Speed) * 0.7f,
+            6f,
+            15f
+        );
+        float targetDistance = Mathf.Min(
+            totalCurveLength,
+            closestDistanceFromStart + automaticLookAheadDistance
+        );
+
+        Vector3 curveTangent;
+        Vector3 curveTargetPosition = GetPointAtDistance(
+            smoothCornerSamples,
+            targetDistance,
+            out curveTangent
+        );
+
+        curveTangent.y = 0f;
+        if (pathRightOffset != 0f && curveTangent.sqrMagnitude > 0.0001f)
+        {
+            Vector3 rightDirection = Vector3.Cross(Vector3.up, curveTangent.normalized);
+            curveTargetPosition += rightDirection * pathRightOffset;
+        }
+
+        // 진입/탈출 보간 거리도 Look Ahead와 통과 반경을 이용해 자동 결정합니다.
+        float blendDistance = Mathf.Max(automaticLookAheadDistance, waypointThreshold);
+        float entryWeight = Mathf.SmoothStep(0f, 1f, closestDistanceFromStart / blendDistance);
+        float exitWeight = Mathf.SmoothStep(0f, 1f, (totalCurveLength - closestDistanceFromStart) / blendDistance);
+        float blendWeight = Mathf.Min(entryWeight, exitWeight);
+
+        blendedTargetPosition = Vector3.Lerp(regularTargetPosition, curveTargetPosition, blendWeight);
+        return true;
+    }
+
+    private static Vector3 GetPointAtDistance(
+        List<Vector3> samples,
+        float targetDistance,
+        out Vector3 tangent
+    )
+    {
+        float accumulatedDistance = 0f;
+
+        for (int sampleIndex = 0; sampleIndex < samples.Count - 1; sampleIndex++)
+        {
+            Vector3 segment = samples[sampleIndex + 1] - samples[sampleIndex];
+            float segmentLength = segment.magnitude;
+            if (segmentLength < 0.0001f)
+                continue;
+
+            if (accumulatedDistance + segmentLength >= targetDistance)
+            {
+                float segmentT = Mathf.Clamp01((targetDistance - accumulatedDistance) / segmentLength);
+                tangent = segment;
+                return Vector3.Lerp(samples[sampleIndex], samples[sampleIndex + 1], segmentT);
+            }
+
+            accumulatedDistance += segmentLength;
+        }
+
+        tangent = samples[samples.Count - 1] - samples[samples.Count - 2];
+        return samples[samples.Count - 1];
+    }
+
+    private static Vector3 EvaluateCentripetalCatmullRom(
+        Vector3 p0,
+        Vector3 p1,
+        Vector3 p2,
+        Vector3 p3,
+        float normalizedTime
+    )
+    {
+        float t0 = 0f;
+        float t1 = t0 + GetCatmullRomKnotInterval(p0, p1);
+        float t2 = t1 + GetCatmullRomKnotInterval(p1, p2);
+        float t3 = t2 + GetCatmullRomKnotInterval(p2, p3);
+        float t = Mathf.Lerp(t1, t2, Mathf.Clamp01(normalizedTime));
+
+        Vector3 a1 = InterpolateByKnot(p0, p1, t0, t1, t);
+        Vector3 a2 = InterpolateByKnot(p1, p2, t1, t2, t);
+        Vector3 a3 = InterpolateByKnot(p2, p3, t2, t3, t);
+        Vector3 b1 = InterpolateByKnot(a1, a2, t0, t2, t);
+        Vector3 b2 = InterpolateByKnot(a2, a3, t1, t3, t);
+        return InterpolateByKnot(b1, b2, t1, t2, t);
+    }
+
+    private static float GetCatmullRomKnotInterval(Vector3 a, Vector3 b)
+    {
+        return Mathf.Sqrt(Mathf.Max(Vector3.Distance(a, b), 0.0001f));
+    }
+
+    private static Vector3 InterpolateByKnot(
+        Vector3 a,
+        Vector3 b,
+        float knotA,
+        float knotB,
+        float knot
+    )
+    {
+        float denominator = knotB - knotA;
+        if (Mathf.Abs(denominator) < 0.0001f)
+            return a;
+
+        return ((knotB - knot) / denominator) * a
+            + ((knot - knotA) / denominator) * b;
     }
 
     private void UpdateStateTimer()

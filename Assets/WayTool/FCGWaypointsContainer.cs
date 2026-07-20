@@ -397,8 +397,12 @@ namespace FCG
                     if (i == 0)
                     {
                         Gizmos.color = Gizmos.color = new Color(1f, 1f, 1f, 0.7f);
-                        for (int t = 0; t < nextWay0.Length; t++)
-                            if (!oneway || rightHand != 0)
+                        int nextWay0Count = Mathf.Min(
+                            nextWay0 != null ? nextWay0.Length : 0,
+                            nextWaySide0 != null ? nextWaySide0.Length : 0
+                        );
+                        for (int t = 0; t < nextWay0Count; t++)
+                            if ((!oneway || rightHand != 0) && nextWay0[t] != null)
                                 Gizmos.DrawLine(Node(0, wCount - 1), nextWay0[t].Node(nextWaySide0[t], 0));
 
 
@@ -502,8 +506,15 @@ namespace FCG
 
                     Gizmos.color = Gizmos.color = new Color(1f, 1f, 1f, 0.7f);
 
-                    for (int t = 0; t < nextWay1.Length; t++)
+                    int nextWay1Count = Mathf.Min(
+                        nextWay1 != null ? nextWay1.Length : 0,
+                        nextWaySide1 != null ? nextWaySide1.Length : 0
+                    );
+                    for (int t = 0; t < nextWay1Count; t++)
                     {
+
+                        if (nextWay1[t] == null)
+                            continue;
 
                         Gizmos.DrawLine(Node(1, i), nextWay1[t].Node(nextWaySide1[t], 0));
 
