@@ -51,10 +51,42 @@ namespace Actuate {
 		[Tooltip("Actuate로 보내는 최대 Roll 각도입니다. 0 = 제한 없음.")]
 		public float maxRollDegrees = 10f;
 
+		[Header("Pitch Smoothing")]
+		[Range(0f, 0.2f)]
+		[Tooltip("차량의 Pitch를 따라갈 때의 보간 시간입니다. 값이 클수록 부드럽지만 반응이 느려집니다. 0 = 보간 없음.")]
+		public float pitchFollowSmoothTime = 0.05f;
+
+		[Range(0f, 0.2f)]
+		[Tooltip("Pitch가 중앙으로 돌아올 때의 보간 시간입니다. Follow보다 작게 두면 부드럽고 빠르게 복귀합니다. 0 = 보간 없음.")]
+		public float pitchReturnSmoothTime = 0.025f;
+
+		[Min(0f)]
+		[Tooltip("보간 중 Pitch가 움직일 수 있는 최대 속도(도/초)입니다. 0 = 제한 없음.")]
+		public float pitchMaxSpeedDegreesPerSecond = 140f;
+
+		[Header("Roll Smoothing")]
+		[Range(0f, 0.2f)]
+		[Tooltip("차량의 Roll을 따라갈 때의 보간 시간입니다. 값이 클수록 부드럽지만 반응이 느려집니다. 0 = 보간 없음.")]
+		public float rollFollowSmoothTime = 0.06f;
+
+		[Range(0f, 0.2f)]
+		[Tooltip("Roll이 중앙으로 돌아올 때의 보간 시간입니다. Follow보다 작게 두면 부드럽고 빠르게 복귀합니다. 0 = 보간 없음.")]
+		public float rollReturnSmoothTime = 0.035f;
+
+		[Min(0f)]
+		[Tooltip("보간 중 Roll이 움직일 수 있는 최대 속도(도/초)입니다. 0 = 제한 없음.")]
+		public float rollMaxSpeedDegreesPerSecond = 120f;
+
 		private const float GainChangeSpeed = 2f;
 		private float appliedMotionGain;
 		private float appliedPitchGain;
 		private float appliedRollGain;
+		private float smoothedPitch;
+		private float pitchSmoothVelocity;
+		private bool pitchFilterInitialized;
+		private float smoothedRoll;
+		private float rollSmoothVelocity;
+		private bool rollFilterInitialized;
 		private Vector3 filteredVelocity;
 		private bool velocityFilterInitialized;
 		private GameObject motionSource;
@@ -147,6 +179,10 @@ namespace Actuate {
 				: null;
 			this.extrasSource = extrasSource;
 			velocityFilterInitialized = false;
+			pitchFilterInitialized = false;
+			pitchSmoothVelocity = 0f;
+			rollFilterInitialized = false;
+			rollSmoothVelocity = 0f;
 
 			// no motionSource so we're done here
 			if (this.motionSource == null)
@@ -299,9 +335,84 @@ namespace Actuate {
 			if (maxRollDegrees > 0f)
 				gainedRoll = Mathf.Clamp(gainedRoll, -maxRollDegrees, maxRollDegrees);
 
+			gainedPitch = SmoothPitch(gainedPitch);
+			gainedRoll = SmoothRoll(gainedRoll);
+
 			return yawRotation
 				* Quaternion.AngleAxis(gainedPitch, Vector3.right)
 				* Quaternion.AngleAxis(gainedRoll, Vector3.forward);
+		}
+
+		private float SmoothPitch(float targetPitch) {
+			if (!pitchFilterInitialized) {
+				smoothedPitch = targetPitch;
+				pitchSmoothVelocity = 0f;
+				pitchFilterInitialized = true;
+				return smoothedPitch;
+			}
+
+			bool returningToCenter = Mathf.Abs(targetPitch) < Mathf.Abs(smoothedPitch);
+			float smoothTime = returningToCenter
+				? Mathf.Max(0f, pitchReturnSmoothTime)
+				: Mathf.Max(0f, pitchFollowSmoothTime);
+
+			if (smoothTime <= 0f) {
+				smoothedPitch = targetPitch;
+				pitchSmoothVelocity = 0f;
+				return smoothedPitch;
+			}
+
+			float configuredMaxSpeed = Mathf.Max(0f, pitchMaxSpeedDegreesPerSecond);
+			float maxSpeed = configuredMaxSpeed <= 0f
+				? Mathf.Infinity
+				: configuredMaxSpeed;
+
+			smoothedPitch = Mathf.SmoothDampAngle(
+				smoothedPitch,
+				targetPitch,
+				ref pitchSmoothVelocity,
+				smoothTime,
+				maxSpeed,
+				Time.fixedDeltaTime
+			);
+
+			return smoothedPitch;
+		}
+
+		private float SmoothRoll(float targetRoll) {
+			if (!rollFilterInitialized) {
+				smoothedRoll = targetRoll;
+				rollSmoothVelocity = 0f;
+				rollFilterInitialized = true;
+				return smoothedRoll;
+			}
+
+			bool returningToCenter = Mathf.Abs(targetRoll) < Mathf.Abs(smoothedRoll);
+			float smoothTime = returningToCenter
+				? Mathf.Max(0f, rollReturnSmoothTime)
+				: Mathf.Max(0f, rollFollowSmoothTime);
+
+			if (smoothTime <= 0f) {
+				smoothedRoll = targetRoll;
+				rollSmoothVelocity = 0f;
+				return smoothedRoll;
+			}
+
+			float configuredMaxSpeed = Mathf.Max(0f, rollMaxSpeedDegreesPerSecond);
+			float maxSpeed = configuredMaxSpeed <= 0f
+				? Mathf.Infinity
+				: configuredMaxSpeed;
+
+			smoothedRoll = Mathf.SmoothDampAngle(
+				smoothedRoll,
+				targetRoll,
+				ref rollSmoothVelocity,
+				smoothTime,
+				maxSpeed,
+				Time.fixedDeltaTime
+			);
+
+			return smoothedRoll;
 		}
 
 		private static float ApplyDeadZone(float value, float deadZone) {
