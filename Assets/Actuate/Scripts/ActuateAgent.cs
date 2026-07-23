@@ -35,13 +35,37 @@ namespace Actuate {
 		[Tooltip("속도 텔레메트리의 잔떨림을 줄이는 시간입니다. 0 = 필터 없음, 권장 시작값 0.03초.")]
 		public float velocitySmoothingTime = 0.03f;
 
+		[Range(0f, 0.1f)]
+		[Tooltip("차량이 완전히 멈췄을 때 남아 있는 속도 텔레메트리를 빠르게 0으로 복귀시키는 시간입니다.")]
+		public float velocityStopReturnSmoothingTime = 0.012f;
+
+		[Range(0f, 1f)]
+		[Tooltip("이 속도(m/s) 이하를 완전 정지로 판단하여 빠른 복귀 필터를 사용합니다.")]
+		public float telemetryStopSpeedThreshold = 0.2f;
+
+		[Range(0f, 0.5f)]
+		[Tooltip("이 값보다 작은 속도 목표 변화(m/s)는 무시합니다. 작은 속도 노이즈로 모터가 계속 움직이는 현상을 줄입니다.")]
+		public float telemetryVelocityChangeThreshold = 0.05f;
+
+		[Tooltip("속도의 초당 변화량을 강제로 제한합니다. 급정지 뒤 복귀가 늦어질 수 있으므로 일반 주행에서는 끄는 것을 권장합니다.")]
+		public bool useTelemetryAccelerationLimit = false;
+
 		[Min(0f)]
-		[Tooltip("Actuate로 보내는 속도의 초당 최대 변화량(m/s²)입니다. 급격한 충격을 제한합니다. 0 = 제한 없음.")]
+		[Tooltip("Use Telemetry Acceleration Limit가 켜졌을 때만 사용하는 속도의 초당 최대 변화량(m/s²)입니다.")]
 		public float maxTelemetryAcceleration = 12f;
 
 		[Range(0f, 2f)]
 		[Tooltip("이 각도보다 작은 Pitch/Roll 떨림을 무시합니다.")]
 		public float tiltDeadZoneDegrees = 0.1f;
+
+		[Header("Tilt Noise Rejection")]
+		[Range(0f, 1f)]
+		[Tooltip("마지막 Pitch 목표에서 이 각도 이상 변했을 때만 새 목표를 반영합니다. 큰 움직임의 세기는 줄이지 않고 잔동작만 억제합니다.")]
+		public float pitchTargetUpdateThresholdDegrees = 0.18f;
+
+		[Range(0f, 1f)]
+		[Tooltip("마지막 Roll 목표에서 이 각도 이상 변했을 때만 새 목표를 반영합니다. 큰 움직임의 세기는 줄이지 않고 잔동작만 억제합니다.")]
+		public float rollTargetUpdateThresholdDegrees = 0.22f;
 
 		[Range(0f, 20f)]
 		[Tooltip("Actuate로 보내는 최대 Pitch 각도입니다. 0 = 제한 없음.")]
@@ -61,8 +85,20 @@ namespace Actuate {
 		public float pitchReturnSmoothTime = 0.025f;
 
 		[Min(0f)]
-		[Tooltip("보간 중 Pitch가 움직일 수 있는 최대 속도(도/초)입니다. 0 = 제한 없음.")]
+		[Tooltip("차량 Pitch를 따라갈 때의 최대 속도(도/초)입니다. 0 = 제한 없음.")]
 		public float pitchMaxSpeedDegreesPerSecond = 140f;
+
+		[Min(0f)]
+		[Tooltip("차량 Pitch를 따라갈 때의 최대 각가속도(도/초²)입니다. 낮을수록 작은 차체 변화에 민감하게 반응하지 않습니다. 0 = 제한 없음.")]
+		public float pitchMaxAccelerationDegreesPerSecondSquared = 350f;
+
+		[Min(0f)]
+		[Tooltip("Pitch가 중앙으로 복귀할 때의 최대 속도(도/초)입니다. 0 = 제한 없음.")]
+		public float pitchReturnMaxSpeedDegreesPerSecond = 220f;
+
+		[Min(0f)]
+		[Tooltip("Pitch가 중앙으로 복귀할 때의 최대 각가속도(도/초²)입니다. Follow 값보다 높게 두면 부드러움과 빠른 복귀를 분리할 수 있습니다.")]
+		public float pitchReturnMaxAccelerationDegreesPerSecondSquared = 2000f;
 
 		[Header("Roll Smoothing")]
 		[Range(0f, 0.2f)]
@@ -74,19 +110,39 @@ namespace Actuate {
 		public float rollReturnSmoothTime = 0.035f;
 
 		[Min(0f)]
-		[Tooltip("보간 중 Roll이 움직일 수 있는 최대 속도(도/초)입니다. 0 = 제한 없음.")]
+		[Tooltip("차량 Roll을 따라갈 때의 최대 속도(도/초)입니다. 0 = 제한 없음.")]
 		public float rollMaxSpeedDegreesPerSecond = 120f;
+
+		[Min(0f)]
+		[Tooltip("차량 Roll을 따라갈 때의 최대 각가속도(도/초²)입니다. 낮을수록 작은 차체 변화에 민감하게 반응하지 않습니다. 0 = 제한 없음.")]
+		public float rollMaxAccelerationDegreesPerSecondSquared = 300f;
+
+		[Min(0f)]
+		[Tooltip("Roll이 중앙으로 복귀할 때의 최대 속도(도/초)입니다. 0 = 제한 없음.")]
+		public float rollReturnMaxSpeedDegreesPerSecond = 180f;
+
+		[Min(0f)]
+		[Tooltip("Roll이 중앙으로 복귀할 때의 최대 각가속도(도/초²)입니다. Follow 값보다 높게 두면 부드러움과 빠른 복귀를 분리할 수 있습니다.")]
+		public float rollReturnMaxAccelerationDegreesPerSecondSquared = 1400f;
 
 		private const float GainChangeSpeed = 2f;
 		private float appliedMotionGain;
 		private float appliedPitchGain;
 		private float appliedRollGain;
+		private float heldPitchTarget;
+		private bool pitchTargetInitialized;
 		private float smoothedPitch;
 		private float pitchSmoothVelocity;
 		private bool pitchFilterInitialized;
+		private float heldRollTarget;
+		private bool rollTargetInitialized;
 		private float smoothedRoll;
 		private float rollSmoothVelocity;
 		private bool rollFilterInitialized;
+		private Vector3 heldVelocityTarget;
+		private bool velocityTargetInitialized;
+		private Vector3 limitedVelocity;
+		private Vector3 smoothedVelocityTarget;
 		private Vector3 filteredVelocity;
 		private bool velocityFilterInitialized;
 		private GameObject motionSource;
@@ -179,9 +235,12 @@ namespace Actuate {
 				: null;
 			this.extrasSource = extrasSource;
 			velocityFilterInitialized = false;
+			velocityTargetInitialized = false;
 			pitchFilterInitialized = false;
+			pitchTargetInitialized = false;
 			pitchSmoothVelocity = 0f;
 			rollFilterInitialized = false;
+			rollTargetInitialized = false;
 			rollSmoothVelocity = 0f;
 
 			// no motionSource so we're done here
@@ -192,6 +251,10 @@ namespace Actuate {
 			filteredVelocity = (motionSourceRigidbody != null
 				? motionSourceRigidbody.velocity
 				: Vector3.zero) * appliedMotionGain;
+			heldVelocityTarget = filteredVelocity;
+			velocityTargetInitialized = true;
+			limitedVelocity = filteredVelocity;
+			smoothedVelocityTarget = filteredVelocity;
 			velocityFilterInitialized = true;
 
 			// tell the server that we're using velocity telemetry
@@ -281,25 +344,74 @@ namespace Actuate {
 
 		private Vector3 FilterAndLimitVelocity(Vector3 targetVelocity) {
 			if (!velocityFilterInitialized) {
+				heldVelocityTarget = targetVelocity;
+				velocityTargetInitialized = true;
+				limitedVelocity = targetVelocity;
+				smoothedVelocityTarget = targetVelocity;
 				filteredVelocity = targetVelocity;
 				velocityFilterInitialized = true;
 				return filteredVelocity;
 			}
 
-			float smoothingTime = Mathf.Max(0f, velocitySmoothingTime);
+			float stopThreshold = Mathf.Max(0f, telemetryStopSpeedThreshold);
+			bool targetIsStopped =
+				targetVelocity.sqrMagnitude <= stopThreshold * stopThreshold;
+			float velocityChangeThreshold = Mathf.Max(
+				0f,
+				telemetryVelocityChangeThreshold
+			);
+
+			if (!velocityTargetInitialized) {
+				heldVelocityTarget = targetIsStopped
+					? Vector3.zero
+					: targetVelocity;
+				velocityTargetInitialized = true;
+			}
+			else if (targetIsStopped) {
+				heldVelocityTarget = Vector3.zero;
+			}
+			else if (
+				(targetVelocity - heldVelocityTarget).sqrMagnitude >=
+					velocityChangeThreshold * velocityChangeThreshold
+			) {
+				heldVelocityTarget = targetVelocity;
+			}
+
+			// 속도 변화량 제한은 정지 후에도 가상의 속도를 남겨 복귀를 늦출 수 있으므로
+			// 명시적으로 켠 경우에만 적용합니다.
+			float accelerationLimit = useTelemetryAccelerationLimit
+				? Mathf.Max(0f, maxTelemetryAcceleration)
+				: 0f;
+			limitedVelocity = accelerationLimit <= 0f
+				? heldVelocityTarget
+				: Vector3.MoveTowards(
+					limitedVelocity,
+					heldVelocityTarget,
+					accelerationLimit * Time.fixedDeltaTime
+				);
+
+			bool returningAfterStop =
+				targetIsStopped &&
+				filteredVelocity.sqrMagnitude > heldVelocityTarget.sqrMagnitude;
+			float smoothingTime = returningAfterStop
+				? Mathf.Max(0f, velocityStopReturnSmoothingTime)
+				: Mathf.Max(0f, velocitySmoothingTime);
 			float alpha = smoothingTime <= 0f
 				? 1f
 				: 1f - Mathf.Exp(-Time.fixedDeltaTime / smoothingTime);
-			Vector3 smoothedTarget = Vector3.Lerp(filteredVelocity, targetVelocity, alpha);
 
-			float accelerationLimit = Mathf.Max(0f, maxTelemetryAcceleration);
-			filteredVelocity = accelerationLimit <= 0f
-				? smoothedTarget
-				: Vector3.MoveTowards(
-					filteredVelocity,
-					smoothedTarget,
-					accelerationLimit * Time.fixedDeltaTime
-				);
+			// 두 단계로 평활화하면 출력 속도의 기울기(가속도)가 한 번에 바뀌지 않아
+			// 모션시트의 출발과 정지가 S자 형태로 이어집니다.
+			smoothedVelocityTarget = Vector3.Lerp(
+				smoothedVelocityTarget,
+				limitedVelocity,
+				alpha
+			);
+			filteredVelocity = Vector3.Lerp(
+				filteredVelocity,
+				smoothedVelocityTarget,
+				alpha
+			);
 
 			return filteredVelocity;
 		}
@@ -327,13 +439,28 @@ namespace Actuate {
 				rotation * Vector3.up,
 				forward
 			);
-			float gainedPitch = ApplyDeadZone(pitch * pitchMultiplier, tiltDeadZoneDegrees);
-			float gainedRoll = ApplyDeadZone(roll * rollMultiplier, tiltDeadZoneDegrees);
+			float gainedPitch = pitch * pitchMultiplier;
+			float gainedRoll = roll * rollMultiplier;
 
 			if (maxPitchDegrees > 0f)
 				gainedPitch = Mathf.Clamp(gainedPitch, -maxPitchDegrees, maxPitchDegrees);
 			if (maxRollDegrees > 0f)
 				gainedRoll = Mathf.Clamp(gainedRoll, -maxRollDegrees, maxRollDegrees);
+
+			gainedPitch = StabilizeTiltTarget(
+				gainedPitch,
+				tiltDeadZoneDegrees,
+				pitchTargetUpdateThresholdDegrees,
+				ref heldPitchTarget,
+				ref pitchTargetInitialized
+			);
+			gainedRoll = StabilizeTiltTarget(
+				gainedRoll,
+				tiltDeadZoneDegrees,
+				rollTargetUpdateThresholdDegrees,
+				ref heldRollTarget,
+				ref rollTargetInitialized
+			);
 
 			gainedPitch = SmoothPitch(gainedPitch);
 			gainedRoll = SmoothRoll(gainedRoll);
@@ -344,75 +471,144 @@ namespace Actuate {
 		}
 
 		private float SmoothPitch(float targetPitch) {
-			if (!pitchFilterInitialized) {
-				smoothedPitch = targetPitch;
-				pitchSmoothVelocity = 0f;
-				pitchFilterInitialized = true;
-				return smoothedPitch;
-			}
-
-			bool returningToCenter = Mathf.Abs(targetPitch) < Mathf.Abs(smoothedPitch);
-			float smoothTime = returningToCenter
-				? Mathf.Max(0f, pitchReturnSmoothTime)
-				: Mathf.Max(0f, pitchFollowSmoothTime);
-
-			if (smoothTime <= 0f) {
-				smoothedPitch = targetPitch;
-				pitchSmoothVelocity = 0f;
-				return smoothedPitch;
-			}
-
-			float configuredMaxSpeed = Mathf.Max(0f, pitchMaxSpeedDegreesPerSecond);
-			float maxSpeed = configuredMaxSpeed <= 0f
-				? Mathf.Infinity
-				: configuredMaxSpeed;
-
-			smoothedPitch = Mathf.SmoothDampAngle(
-				smoothedPitch,
+			return SmoothTiltAxis(
 				targetPitch,
+				ref smoothedPitch,
 				ref pitchSmoothVelocity,
-				smoothTime,
-				maxSpeed,
-				Time.fixedDeltaTime
+				ref pitchFilterInitialized,
+				pitchFollowSmoothTime,
+				pitchReturnSmoothTime,
+				pitchMaxSpeedDegreesPerSecond,
+				pitchMaxAccelerationDegreesPerSecondSquared,
+				pitchReturnMaxSpeedDegreesPerSecond,
+				pitchReturnMaxAccelerationDegreesPerSecondSquared
 			);
-
-			return smoothedPitch;
 		}
 
 		private float SmoothRoll(float targetRoll) {
-			if (!rollFilterInitialized) {
-				smoothedRoll = targetRoll;
-				rollSmoothVelocity = 0f;
-				rollFilterInitialized = true;
-				return smoothedRoll;
+			return SmoothTiltAxis(
+				targetRoll,
+				ref smoothedRoll,
+				ref rollSmoothVelocity,
+				ref rollFilterInitialized,
+				rollFollowSmoothTime,
+				rollReturnSmoothTime,
+				rollMaxSpeedDegreesPerSecond,
+				rollMaxAccelerationDegreesPerSecondSquared,
+				rollReturnMaxSpeedDegreesPerSecond,
+				rollReturnMaxAccelerationDegreesPerSecondSquared
+			);
+		}
+
+		private static float SmoothTiltAxis(
+			float targetAngle,
+			ref float smoothedAngle,
+			ref float angularVelocity,
+			ref bool initialized,
+			float followSmoothTime,
+			float returnSmoothTime,
+			float maximumFollowSpeed,
+			float maximumFollowAcceleration,
+			float maximumReturnSpeed,
+			float maximumReturnAcceleration
+		) {
+			if (!initialized) {
+				smoothedAngle = targetAngle;
+				angularVelocity = 0f;
+				initialized = true;
+				return smoothedAngle;
 			}
 
-			bool returningToCenter = Mathf.Abs(targetRoll) < Mathf.Abs(smoothedRoll);
+			bool returningToCenter = Mathf.Abs(targetAngle) < Mathf.Abs(smoothedAngle);
 			float smoothTime = returningToCenter
-				? Mathf.Max(0f, rollReturnSmoothTime)
-				: Mathf.Max(0f, rollFollowSmoothTime);
+				? Mathf.Max(0f, returnSmoothTime)
+				: Mathf.Max(0f, followSmoothTime);
+			float maximumSpeed = returningToCenter
+				? maximumReturnSpeed
+				: maximumFollowSpeed;
+			float maximumAcceleration = returningToCenter
+				? maximumReturnAcceleration
+				: maximumFollowAcceleration;
 
 			if (smoothTime <= 0f) {
-				smoothedRoll = targetRoll;
-				rollSmoothVelocity = 0f;
-				return smoothedRoll;
+				smoothedAngle = targetAngle;
+				angularVelocity = 0f;
+				return smoothedAngle;
 			}
 
-			float configuredMaxSpeed = Mathf.Max(0f, rollMaxSpeedDegreesPerSecond);
-			float maxSpeed = configuredMaxSpeed <= 0f
-				? Mathf.Infinity
-				: configuredMaxSpeed;
+			float angleError = Mathf.DeltaAngle(smoothedAngle, targetAngle);
+			float desiredVelocity = angleError / smoothTime;
 
-			smoothedRoll = Mathf.SmoothDampAngle(
-				smoothedRoll,
-				targetRoll,
-				ref rollSmoothVelocity,
-				smoothTime,
-				maxSpeed,
-				Time.fixedDeltaTime
-			);
+			float speedLimit = Mathf.Max(0f, maximumSpeed);
+			if (speedLimit > 0f)
+				desiredVelocity = Mathf.Clamp(desiredVelocity, -speedLimit, speedLimit);
 
-			return smoothedRoll;
+			float accelerationLimit = Mathf.Max(0f, maximumAcceleration);
+			if (accelerationLimit > 0f) {
+				// 목표각에 도달하기 전에 감속할 수 있도록 남은 각도에 따른
+				// 정지 가능 속도도 함께 제한합니다.
+				float stoppingSpeed = Mathf.Sqrt(
+					2f * accelerationLimit * Mathf.Abs(angleError)
+				);
+				desiredVelocity = Mathf.Clamp(
+					desiredVelocity,
+					-stoppingSpeed,
+					stoppingSpeed
+				);
+				angularVelocity = Mathf.MoveTowards(
+					angularVelocity,
+					desiredVelocity,
+					accelerationLimit * Time.fixedDeltaTime
+				);
+			}
+			else {
+				angularVelocity = desiredVelocity;
+			}
+
+			float angleStep = angularVelocity * Time.fixedDeltaTime;
+			bool reachesTarget =
+				Mathf.Abs(angleStep) >= Mathf.Abs(angleError) &&
+				Mathf.Sign(angleStep) == Mathf.Sign(angleError);
+
+			if (reachesTarget) {
+				smoothedAngle = targetAngle;
+				angularVelocity = 0f;
+			}
+			else {
+				smoothedAngle += angleStep;
+			}
+
+			return smoothedAngle;
+		}
+
+		private static float StabilizeTiltTarget(
+			float targetAngle,
+			float deadZone,
+			float updateThreshold,
+			ref float heldTarget,
+			ref bool initialized
+		) {
+			float stabilizedTarget = ApplyDeadZone(targetAngle, deadZone);
+
+			if (!initialized) {
+				heldTarget = stabilizedTarget;
+				initialized = true;
+				return heldTarget;
+			}
+
+			// 중앙 복귀는 지연하지 않습니다. 중앙 밖에서는 누적 변화가 설정한
+			// 각도 이상일 때만 목표를 갱신하여 미세 왕복 운동을 억제합니다.
+			if (Mathf.Approximately(stabilizedTarget, 0f)) {
+				heldTarget = 0f;
+			}
+			else if (
+				Mathf.Abs(Mathf.DeltaAngle(heldTarget, stabilizedTarget)) >=
+				Mathf.Max(0f, updateThreshold)
+			) {
+				heldTarget = stabilizedTarget;
+			}
+
+			return heldTarget;
 		}
 
 		private static float ApplyDeadZone(float value, float deadZone) {

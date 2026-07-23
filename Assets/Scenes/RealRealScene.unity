@@ -116720,6 +116720,15 @@ MonoBehaviour:
   defaultMaxSpeed: 14
   minCornerSpeed: 10
   steeringSmoothness: 5
+  steeringDeadZoneDegrees: 1.5
+  maxSteeringChangePerSecond: 2.5
+  sharpTurnMaxSteeringChangePerSecond: 5
+  speedControlDeadZone: 0.3
+  throttleRiseSmoothTime: 0.18
+  throttleReleaseSmoothTime: 0.08
+  brakeRiseSmoothTime: 0.12
+  brakeReleaseSmoothTime: 0.08
+  emergencyBrakeRiseSmoothTime: 0.04
   currentState: 0
   activeSpeedLimit: 0
   currentSpeedMeterPerSec: 0
@@ -117288,7 +117297,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &214219117
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -241326,7 +241335,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &440623356
 Transform:
   m_ObjectHideFlags: 0
@@ -484447,19 +484456,31 @@ MonoBehaviour:
   motionEnabled: 1
   ackTimeout: 250
   motionGain: 1
-  pitchGain: 1.2
-  rollGain: 0.6
-  velocitySmoothingTime: 0.015
+  pitchGain: 1.3
+  rollGain: 0.7
+  velocitySmoothingTime: 0.035
+  velocityStopReturnSmoothingTime: 0.012
+  telemetryStopSpeedThreshold: 0.2
+  telemetryVelocityChangeThreshold: 0.08
+  useTelemetryAccelerationLimit: 0
   maxTelemetryAcceleration: 18
-  tiltDeadZoneDegrees: 0.05
+  tiltDeadZoneDegrees: 0.15
+  pitchTargetUpdateThresholdDegrees: 0.25
+  rollTargetUpdateThresholdDegrees: 0.3
   maxPitchDegrees: 8
   maxRollDegrees: 8
-  pitchFollowSmoothTime: 0.05
-  pitchReturnSmoothTime: 0.025
-  pitchMaxSpeedDegreesPerSecond: 140
-  rollFollowSmoothTime: 0.06
-  rollReturnSmoothTime: 0.035
-  rollMaxSpeedDegreesPerSecond: 120
+  pitchFollowSmoothTime: 0.06
+  pitchReturnSmoothTime: 0.02
+  pitchMaxSpeedDegreesPerSecond: 110
+  pitchMaxAccelerationDegreesPerSecondSquared: 450
+  pitchReturnMaxSpeedDegreesPerSecond: 180
+  pitchReturnMaxAccelerationDegreesPerSecondSquared: 1200
+  rollFollowSmoothTime: 0.07
+  rollReturnSmoothTime: 0.025
+  rollMaxSpeedDegreesPerSecond: 95
+  rollMaxAccelerationDegreesPerSecondSquared: 400
+  rollReturnMaxSpeedDegreesPerSecond: 150
+  rollReturnMaxAccelerationDegreesPerSecondSquared: 900
 --- !u!1 &894229832
 GameObject:
   m_ObjectHideFlags: 0
@@ -1158443,7 +1158464,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!114 &2131540859
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1158602,7 +1158623,7 @@ Transform:
   m_GameObject: {fileID: 2131540858}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.33, y: -0.1, z: -1.19}
+  m_LocalPosition: {x: 0.33, y: 1.13, z: -1.19}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
