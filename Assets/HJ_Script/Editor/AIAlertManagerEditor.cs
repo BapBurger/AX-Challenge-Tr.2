@@ -67,11 +67,16 @@ public static class AIAlertHierarchyCreator
         Transform visual = GetOrCreateChild(root.transform, "Visual Alerts");
         GetOrCreateChild(visual, "Analysis Status");
         GetOrCreateChild(visual, "Center Event Alert");
+        SetInitiallyInactive(GetOrCreateChild(visual, "Left Turn Alert"));
+        SetInitiallyInactive(GetOrCreateChild(visual, "Right Turn Alert"));
+        SetInitiallyInactive(GetOrCreateChild(visual, "Speed Bump Alert"));
+        SetInitiallyInactive(GetOrCreateChild(visual, "Hard Deceleration Alert"));
+        SetInitiallyInactive(GetOrCreateChild(visual, "Emergency Stop Alert"));
 
         Transform auditory = GetOrCreateChild(root.transform, "Auditory Alerts");
-        GetOrCreateChild(auditory, "Left Alert Audio");
-        GetOrCreateChild(auditory, "Right Alert Audio");
-        GetOrCreateChild(auditory, "Both Alert Audio");
+        GetOrCreateAudioSource(auditory, "Left Alert Audio", -1f);
+        GetOrCreateAudioSource(auditory, "Right Alert Audio", 1f);
+        GetOrCreateAudioSource(auditory, "Both Alert Audio", 0f);
 
         GetOrCreateChild(root.transform, "Haptic Alerts");
 
@@ -83,11 +88,17 @@ public static class AIAlertHierarchyCreator
         if (detector == null)
             detector = Undo.AddComponent<AIAlertEventDetector>(root);
 
+        AIAlertFeedbackPlayer feedback = root.GetComponent<AIAlertFeedbackPlayer>();
+        if (feedback == null)
+            feedback = Undo.AddComponent<AIAlertFeedbackPlayer>(root);
+
         manager.AutoAssignChildren();
         manager.ApplySettings();
         detector.AutoFindReferences();
+        feedback.AutoFindReferences();
         EditorUtility.SetDirty(manager);
         EditorUtility.SetDirty(detector);
+        EditorUtility.SetDirty(feedback);
 
         if (root.scene.IsValid())
             EditorSceneManager.MarkSceneDirty(root.scene);
@@ -110,6 +121,35 @@ public static class AIAlertHierarchyCreator
     {
         Transform child = parent.Find(childName);
         return child != null ? child : CreateChild(parent, childName).transform;
+    }
+
+    private static AudioSource GetOrCreateAudioSource(
+        Transform parent,
+        string childName,
+        float stereoPan
+    )
+    {
+        Transform child = GetOrCreateChild(parent, childName);
+        AudioSource source = child.GetComponent<AudioSource>();
+        if (source == null)
+            source = Undo.AddComponent<AudioSource>(child.gameObject);
+
+        Undo.RecordObject(source, "Configure AI Alert Audio");
+        source.playOnAwake = false;
+        source.loop = false;
+        source.spatialBlend = 0f;
+        source.panStereo = stereoPan;
+        EditorUtility.SetDirty(source);
+        return source;
+    }
+
+    private static void SetInitiallyInactive(Transform target)
+    {
+        if (target == null || !target.gameObject.activeSelf)
+            return;
+
+        Undo.RecordObject(target.gameObject, "Disable AI Alert Visual");
+        target.gameObject.SetActive(false);
     }
 
     private static Transform FindSceneTransform(string objectName)

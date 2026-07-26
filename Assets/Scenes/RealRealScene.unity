@@ -241335,7 +241335,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &440623356
 Transform:
   m_ObjectHideFlags: 0
@@ -484458,29 +484458,20 @@ MonoBehaviour:
   motionGain: 1
   pitchGain: 1.3
   rollGain: 0.7
-  velocitySmoothingTime: 0.035
-  velocityStopReturnSmoothingTime: 0.012
+  velocitySmoothingTime: 0.042999998
+  velocityStopReturnSmoothingTime: 0.010662
   telemetryStopSpeedThreshold: 0.2
-  telemetryVelocityChangeThreshold: 0.08
   useTelemetryAccelerationLimit: 0
   maxTelemetryAcceleration: 18
-  tiltDeadZoneDegrees: 0.15
-  pitchTargetUpdateThresholdDegrees: 0.25
-  rollTargetUpdateThresholdDegrees: 0.3
+  tiltDeadZoneDegrees: 0.26139
+  pitchTargetUpdateThresholdDegrees: 0.39279997
+  rollTargetUpdateThresholdDegrees: 0.43708
   maxPitchDegrees: 8
   maxRollDegrees: 8
-  pitchFollowSmoothTime: 0.06
-  pitchReturnSmoothTime: 0.02
-  pitchMaxSpeedDegreesPerSecond: 110
-  pitchMaxAccelerationDegreesPerSecondSquared: 450
-  pitchReturnMaxSpeedDegreesPerSecond: 180
-  pitchReturnMaxAccelerationDegreesPerSecondSquared: 1200
-  rollFollowSmoothTime: 0.07
-  rollReturnSmoothTime: 0.025
-  rollMaxSpeedDegreesPerSecond: 95
-  rollMaxAccelerationDegreesPerSecondSquared: 400
-  rollReturnMaxSpeedDegreesPerSecond: 150
-  rollReturnMaxAccelerationDegreesPerSecondSquared: 900
+  pitchFollowSmoothTime: 0.079
+  pitchReturnSmoothTime: 0.017808
+  rollFollowSmoothTime: 0.0875
+  rollReturnSmoothTime: 0.021654999
 --- !u!1 &894229832
 GameObject:
   m_ObjectHideFlags: 0
@@ -695380,6 +695371,14 @@ PrefabInstance:
     - target: {fileID: 2557327687969158011, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
       propertyPath: powertrain.transmission.inputNameHash
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2557327687969158011, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
+      propertyPath: powertrain.transmission.gears.Array.size
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 2557327687969158011, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
+      propertyPath: powertrain.transmission.gears.Array.data[2]
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2557327687969158011, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
       propertyPath: steering.speedSensitiveSteeringCurve.m_Curve.Array.size
@@ -1158464,7 +1158463,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &2131540859
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1158623,7 +1158622,7 @@ Transform:
   m_GameObject: {fileID: 2131540858}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.33, y: 1.13, z: -1.19}
+  m_LocalPosition: {x: 0.33, y: 0.9, z: -1.19}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
