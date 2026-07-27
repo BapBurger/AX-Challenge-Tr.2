@@ -58,6 +58,12 @@ public class NWHAutonomousDriver : MonoBehaviour
 {
     public VehicleController vehicleController;
 
+    [Header("Start Control")]
+    [Tooltip("켜면 Play 직후 주행을 시작합니다. 끄면 StartDriving() 호출 전까지 정차합니다.")]
+    public bool startDrivingOnPlay = false;
+
+    public bool IsDriving { get; private set; }
+
     [Header("Path Settings")]
     public Transform[] waypoints; 
     public int currentWaypointIndex = 0;
@@ -113,6 +119,11 @@ public class NWHAutonomousDriver : MonoBehaviour
     [HideInInspector] public float currentTargetSpeed;
     [HideInInspector] public float activeBrakeIntensity = 1.5f;
 
+    private void Awake()
+    {
+        IsDriving = startDrivingOnPlay;
+    }
+
     private void Start()
     {
         activeSpeedLimit = defaultMaxSpeed;
@@ -126,6 +137,12 @@ public class NWHAutonomousDriver : MonoBehaviour
 
     private void FixedUpdate()
     {
+        if (!IsDriving)
+        {
+            HoldVehicle();
+            return;
+        }
+
         if (waypoints == null || waypoints.Length == 0) return;
 
         UpdateStateTimer();
@@ -256,6 +273,7 @@ public class NWHAutonomousDriver : MonoBehaviour
         vehicleController.input.Steering = smoothSteering;
         vehicleController.input.Throttle = throttleInput;
         vehicleController.input.Brakes = brakeInput;
+        vehicleController.input.Handbrake = 0f;
 
         if (distanceToTarget < waypointThreshold || (dotProduct < 0f && distanceToTarget < waypointThreshold * 2f))
         {
@@ -282,6 +300,56 @@ public class NWHAutonomousDriver : MonoBehaviour
             {
                 currentWaypointIndex++;
             }
+        }
+    }
+
+    /// <summary>
+    /// Starts autonomous driving. Connect this method to a UI Button OnClick event.
+    /// </summary>
+    public void StartDriving()
+    {
+        if (vehicleController != null)
+        {
+            vehicleController.input.Brakes = 0f;
+            vehicleController.input.Handbrake = 0f;
+
+            if (vehicleController.powertrain != null &&
+                vehicleController.powertrain.transmission != null)
+            {
+                vehicleController.powertrain.transmission.ShiftInto(1, true);
+            }
+        }
+
+        IsDriving = true;
+        Debug.Log("[NDRT] Autonomous driving started.", this);
+    }
+
+    /// <summary>
+    /// Stops autonomous driving, shifts to neutral, and applies the parking brake.
+    /// </summary>
+    public void StopDriving()
+    {
+        IsDriving = false;
+        HoldVehicle();
+        Debug.Log("[NDRT] Autonomous driving stopped.", this);
+    }
+
+    private void HoldVehicle()
+    {
+        if (vehicleController == null)
+            return;
+
+        vehicleController.input.Steering = 0f;
+        vehicleController.input.Throttle = 0f;
+        // In NWH automatic D/N/R mode, applying the service brake while in
+        // neutral is interpreted as a request to shift into reverse.
+        vehicleController.input.Brakes = 0f;
+        vehicleController.input.Handbrake = 1f;
+
+        if (vehicleController.powertrain != null &&
+            vehicleController.powertrain.transmission != null)
+        {
+            vehicleController.powertrain.transmission.ShiftInto(0, true);
         }
     }
 
