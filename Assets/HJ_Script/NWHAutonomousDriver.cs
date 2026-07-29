@@ -1,5 +1,6 @@
 using UnityEngine;
 using System.Collections.Generic;
+using UnityEngine.Events;
 using NWH.VehiclePhysics2;
 
 public enum DrivingState
@@ -16,9 +17,12 @@ public class WaypointEvent
     public int targetIndex;
     public DrivingState targetState;
     public float targetSpeed;
+    [Tooltip("이 이벤트 3초 전 팝업에 표시할 아이콘")]
+    public Sprite feedbackIcon;
     [Tooltip("브레이크 세기 (낮을수록 부드럽게 감속. 기본값 1.5)")]
     public float brakeIntensity = 1.5f;
     public float duration;
+    [HideInInspector] public bool feedbackTriggered;
 }
 
 [System.Serializable]
@@ -39,9 +43,13 @@ public class ObstacleEvent
     [Tooltip("방지턱/코너를 밟고 난 후 몇 초 뒤에 원래 속도로 가속할지")]
     public float holdTimeAfterPass = 2f;
 
+    [Tooltip("이 장애물 3초 전 팝업에 표시할 아이콘")]
+    public Sprite feedbackIcon;
+
     // 내부 계산용 변수 (인스펙터에 보이지 않음)
     [HideInInspector] public bool isBraking = false;
     [HideInInspector] public bool hasPassed = false;
+    [HideInInspector] public bool feedbackTriggered = false;
 }
 
 [System.Serializable]
@@ -52,6 +60,11 @@ public class SmoothCornerEvent
 
     [Tooltip("부드러운 곡선 추적을 끝낼 웨이포인트 인덱스입니다.")]
     [Min(1)] public int endIndex = 1;
+
+    [Tooltip("커브 시작 3초 전 팝업에 표시할 아이콘")]
+    public Sprite feedbackIcon;
+
+    [HideInInspector] public bool feedbackTriggered;
 }
 
 public class NWHAutonomousDriver : MonoBehaviour
@@ -63,6 +76,23 @@ public class NWHAutonomousDriver : MonoBehaviour
     public bool startDrivingOnPlay = false;
 
     public bool IsDriving { get; private set; }
+
+    [Header("NDRT Event Feedback")]
+    public NDRTEventFeedbackController eventFeedbackController;
+    [Min(0.1f)]
+    public float feedbackLeadTimeSeconds = 3f;
+
+    [Header("Demo End")]
+    [Tooltip("지정한 웨이포인트 이벤트 직후 차량이 완전히 정지하면 데모를 종료합니다.")]
+    public bool stopAtDemoEndWaypoint = true;
+    [Min(0)]
+    [Tooltip("급정지 후 데모를 종료할 웨이포인트 인덱스입니다.")]
+    public int demoEndWaypointIndex = 105;
+    [Min(0.01f)]
+    [Tooltip("이 속도(m/s) 이하가 되면 완전히 정지한 것으로 판단합니다.")]
+    public float demoEndStopSpeedThreshold = 0.5f;
+    [Tooltip("차량이 완전히 정지하고 데모가 종료될 때 한 번 호출됩니다. 추후 Demo End UI를 연결할 수 있습니다.")]
+    public UnityEvent onDemoEnded;
 
     [Header("Path Settings")]
     public Transform[] waypoints; 
@@ -114,10 +144,13 @@ public class NWHAutonomousDriver : MonoBehaviour
     private Vector3 smoothedTargetPosition;
     private bool isTargetInitialized = false;
     private readonly List<Vector3> smoothCornerSamples = new List<Vector3>(128);
+    private bool demoEndPending;
 
     // 브레이크 세기 제어를 위한 내부 변수
     [HideInInspector] public float currentTargetSpeed;
     [HideInInspector] public float activeBrakeIntensity = 1.5f;
+
+    public bool IsDemoEnded { get; private set; }
 
     private void Awake()
     {
@@ -190,20 +223,31 @@ public class NWHAutonomousDriver : MonoBehaviour
         currentSpeedMeterPerSec = currentSpeed; 
         currentSpeedKmPerHour = currentSpeed * 3.6f;
 
-        float safeSpeed = Mathf.Max(currentSpeed, 1f); 
-        foreach (var obs in obstacleEvents)
+        if (demoEndPending && Mathf.Abs(currentSpeed) <= demoEndStopSpeedThreshold)
         {
-            if (!obs.hasPassed && currentWaypointIndex <= obs.obstacleIndex)
+            CompleteDemoEnd();
+            return;
+        }
+
+        if (!demoEndPending)
+        {
+            float safeSpeed = Mathf.Max(currentSpeed, 1f);
+            CheckUpcomingEventFeedback(safeSpeed);
+
+            foreach (var obs in obstacleEvents)
             {
-                float distToObs = GetDistanceToWaypoint(obs.obstacleIndex);
-                if (distToObs >= 0f)
+                if (!obs.hasPassed && currentWaypointIndex <= obs.obstacleIndex)
                 {
-                    float timeToArrival = distToObs / safeSpeed;
-                    
-                    if (!obs.isBraking && timeToArrival <= obs.secondsBeforeTrigger)
+                    float distToObs = GetDistanceToWaypoint(obs.obstacleIndex);
+                    if (distToObs >= 0f)
                     {
-                        obs.isBraking = true;
-                        TriggerEvent(DrivingState.Acceleration, obs.targetSpeed, 0f, obs.brakeIntensity);
+                        float timeToArrival = distToObs / safeSpeed;
+
+                        if (!obs.isBraking && timeToArrival <= obs.secondsBeforeTrigger)
+                        {
+                            obs.isBraking = true;
+                            TriggerEvent(DrivingState.Acceleration, obs.targetSpeed, 0f, obs.brakeIntensity);
+                        }
                     }
                 }
             }
@@ -223,7 +267,9 @@ public class NWHAutonomousDriver : MonoBehaviour
             currentSteeringSpeed = 3f;        
         }
 
-        float targetSteering = Mathf.Clamp(angleToTarget / currentSteeringSensitivity, -1f, 1f); 
+        float targetSteering = demoEndPending
+            ? 0f
+            : Mathf.Clamp(angleToTarget / currentSteeringSensitivity, -1f, 1f);
         smoothSteering = Mathf.Lerp(smoothSteering, targetSteering, Time.fixedDeltaTime * currentSteeringSpeed);
 
         float targetStateSpeed = defaultMaxSpeed;
@@ -275,9 +321,21 @@ public class NWHAutonomousDriver : MonoBehaviour
         vehicleController.input.Brakes = brakeInput;
         vehicleController.input.Handbrake = 0f;
 
+        if (demoEndPending)
+            return;
+
         if (distanceToTarget < waypointThreshold || (dotProduct < 0f && distanceToTarget < waypointThreshold * 2f))
         {
-            CheckWaypointEvent(currentWaypointIndex);
+            int passedWaypointIndex = currentWaypointIndex;
+            CheckWaypointEvent(passedWaypointIndex);
+
+            if (stopAtDemoEndWaypoint &&
+                !IsDemoEnded &&
+                passedWaypointIndex == demoEndWaypointIndex)
+            {
+                BeginDemoEnd();
+                return;
+            }
 
             if (currentWaypointIndex == waypoints.Length - 1)
             {
@@ -289,6 +347,17 @@ public class NWHAutonomousDriver : MonoBehaviour
                     {
                         obs.isBraking = false;
                         obs.hasPassed = false;
+                        obs.feedbackTriggered = false;
+                    }
+
+                    foreach (var ev in waypointEvents)
+                    {
+                        ev.feedbackTriggered = false;
+                    }
+
+                    foreach (var corner in smoothCornerEvents)
+                    {
+                        corner.feedbackTriggered = false;
                     }
                 }
                 else
@@ -308,6 +377,14 @@ public class NWHAutonomousDriver : MonoBehaviour
     /// </summary>
     public void StartDriving()
     {
+        if (IsDemoEnded)
+        {
+            Debug.LogWarning(
+                "[NDRT] Demo has already ended. Reload the scene before starting again.",
+                this);
+            return;
+        }
+
         if (vehicleController != null)
         {
             vehicleController.input.Brakes = 0f;
@@ -332,6 +409,40 @@ public class NWHAutonomousDriver : MonoBehaviour
         IsDriving = false;
         HoldVehicle();
         Debug.Log("[NDRT] Autonomous driving stopped.", this);
+    }
+
+    private void BeginDemoEnd()
+    {
+        demoEndPending = true;
+
+        // Keep applying the emergency stop until the vehicle is physically
+        // stationary. A duration of zero prevents UpdateStateTimer() from
+        // returning the vehicle to Normal before it has stopped.
+        currentState = DrivingState.EmergencyStop;
+        currentTargetSpeed = 0f;
+        activeSpeedLimit = 0f;
+        stateTimer = 0f;
+
+        Debug.Log(
+            $"[NDRT] Demo end requested at waypoint {demoEndWaypointIndex}. Waiting for the vehicle to stop.",
+            this);
+    }
+
+    private void CompleteDemoEnd()
+    {
+        demoEndPending = false;
+        IsDemoEnded = true;
+        IsDriving = false;
+
+        currentState = DrivingState.EmergencyStop;
+        currentTargetSpeed = 0f;
+        activeSpeedLimit = 0f;
+        stateTimer = 0f;
+
+        HoldVehicle();
+        onDemoEnded?.Invoke();
+
+        Debug.Log("[NDRT] Demo ended. The vehicle is stopped.", this);
     }
 
     private void HoldVehicle()
@@ -616,6 +727,64 @@ public class NWHAutonomousDriver : MonoBehaviour
         currentTargetSpeed = speed;
         stateTimer = duration;
         activeBrakeIntensity = brakePower;
+    }
+
+    private void CheckUpcomingEventFeedback(float safeSpeed)
+    {
+        if (eventFeedbackController == null || demoEndPending || IsDemoEnded)
+            return;
+
+        foreach (var ev in waypointEvents)
+        {
+            TryTriggerUpcomingFeedback(
+                ev.targetIndex,
+                safeSpeed,
+                ev.feedbackIcon,
+                ref ev.feedbackTriggered);
+        }
+
+        foreach (var obs in obstacleEvents)
+        {
+            TryTriggerUpcomingFeedback(
+                obs.obstacleIndex,
+                safeSpeed,
+                obs.feedbackIcon,
+                ref obs.feedbackTriggered);
+        }
+
+        foreach (var corner in smoothCornerEvents)
+        {
+            TryTriggerUpcomingFeedback(
+                corner.startIndex,
+                safeSpeed,
+                corner.feedbackIcon,
+                ref corner.feedbackTriggered);
+        }
+    }
+
+    private void TryTriggerUpcomingFeedback(
+        int targetIndex,
+        float safeSpeed,
+        Sprite feedbackIcon,
+        ref bool feedbackTriggered)
+    {
+        if (feedbackTriggered)
+            return;
+
+        // Do not announce events that occur after the configured demo end.
+        if (stopAtDemoEndWaypoint && targetIndex > demoEndWaypointIndex)
+            return;
+
+        float distance = GetDistanceToWaypoint(targetIndex);
+        if (distance < 0f)
+            return;
+
+        float timeToEvent = distance / safeSpeed;
+        if (timeToEvent <= feedbackLeadTimeSeconds)
+        {
+            feedbackTriggered = true;
+            eventFeedbackController.PlayFeedback(feedbackIcon);
+        }
     }
 
     private float GetDistanceToWaypoint(int targetIdx)
