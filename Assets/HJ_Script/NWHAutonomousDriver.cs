@@ -1,5 +1,6 @@
 using UnityEngine;
 using System.Collections.Generic;
+using UnityEngine.Events;
 using NWH.VehiclePhysics2;
 
 public enum DrivingState
@@ -16,9 +17,14 @@ public class WaypointEvent
     public int targetIndex;
     public DrivingState targetState;
     public float targetSpeed;
+    [Tooltip("이 이벤트 사전 팝업에 표시할 아이콘")]
+    public Sprite feedbackIcon;
+    [Tooltip("Automatic은 현재 아이콘 이름과 주행 상태를 이용해 유형을 자동 선택합니다.")]
+    public NDRTFeedbackEventType feedbackType = NDRTFeedbackEventType.Automatic;
     [Tooltip("브레이크 세기 (낮을수록 부드럽게 감속. 기본값 1.5)")]
     public float brakeIntensity = 1.5f;
     public float duration;
+    [HideInInspector] public bool feedbackTriggered;
 }
 
 [System.Serializable]
@@ -39,9 +45,15 @@ public class ObstacleEvent
     [Tooltip("방지턱/코너를 밟고 난 후 몇 초 뒤에 원래 속도로 가속할지")]
     public float holdTimeAfterPass = 2f;
 
+    [Tooltip("이 장애물 사전 팝업에 표시할 아이콘")]
+    public Sprite feedbackIcon;
+    [Tooltip("Automatic은 현재 아이콘 이름을 이용해 커브 또는 방지턱 유형을 자동 선택합니다.")]
+    public NDRTFeedbackEventType feedbackType = NDRTFeedbackEventType.Automatic;
+
     // 내부 계산용 변수 (인스펙터에 보이지 않음)
     [HideInInspector] public bool isBraking = false;
     [HideInInspector] public bool hasPassed = false;
+    [HideInInspector] public bool feedbackTriggered = false;
 }
 
 [System.Serializable]
@@ -52,11 +64,41 @@ public class SmoothCornerEvent
 
     [Tooltip("부드러운 곡선 추적을 끝낼 웨이포인트 인덱스입니다.")]
     [Min(1)] public int endIndex = 1;
+
+    [Tooltip("커브 시작 전 팝업에 표시할 아이콘")]
+    public Sprite feedbackIcon;
+    [Tooltip("Automatic은 현재 아이콘 이름과 경로 방향을 이용해 좌/우회전을 자동 선택합니다.")]
+    public NDRTFeedbackEventType feedbackType = NDRTFeedbackEventType.Automatic;
+
+    [HideInInspector] public bool feedbackTriggered;
 }
 
 public class NWHAutonomousDriver : MonoBehaviour
 {
     public VehicleController vehicleController;
+
+    [Header("Start Control")]
+    [Tooltip("켜면 Play 직후 주행을 시작합니다. 끄면 StartDriving() 호출 전까지 정차합니다.")]
+    public bool startDrivingOnPlay = false;
+
+    public bool IsDriving { get; private set; }
+
+    [Header("NDRT Event Feedback")]
+    public NDRTEventFeedbackController eventFeedbackController;
+    [Min(0.1f)]
+    public float feedbackLeadTimeSeconds = 3f;
+
+    [Header("Demo End")]
+    [Tooltip("지정한 웨이포인트 이벤트 직후 차량이 완전히 정지하면 데모를 종료합니다.")]
+    public bool stopAtDemoEndWaypoint = true;
+    [Min(0)]
+    [Tooltip("급정지 후 데모를 종료할 웨이포인트 인덱스입니다.")]
+    public int demoEndWaypointIndex = 105;
+    [Min(0.01f)]
+    [Tooltip("이 속도(m/s) 이하가 되면 완전히 정지한 것으로 판단합니다.")]
+    public float demoEndStopSpeedThreshold = 0.5f;
+    [Tooltip("차량이 완전히 정지하고 데모가 종료될 때 한 번 호출됩니다. 추후 Demo End UI를 연결할 수 있습니다.")]
+    public UnityEvent onDemoEnded;
 
     [Header("Path Settings")]
     public Transform[] waypoints; 
@@ -108,10 +150,18 @@ public class NWHAutonomousDriver : MonoBehaviour
     private Vector3 smoothedTargetPosition;
     private bool isTargetInitialized = false;
     private readonly List<Vector3> smoothCornerSamples = new List<Vector3>(128);
+    private bool demoEndPending;
 
     // 브레이크 세기 제어를 위한 내부 변수
     [HideInInspector] public float currentTargetSpeed;
     [HideInInspector] public float activeBrakeIntensity = 1.5f;
+
+    public bool IsDemoEnded { get; private set; }
+
+    private void Awake()
+    {
+        IsDriving = startDrivingOnPlay;
+    }
 
     private void Start()
     {
@@ -126,6 +176,12 @@ public class NWHAutonomousDriver : MonoBehaviour
 
     private void FixedUpdate()
     {
+        if (!IsDriving)
+        {
+            HoldVehicle();
+            return;
+        }
+
         if (waypoints == null || waypoints.Length == 0) return;
 
         UpdateStateTimer();
@@ -173,20 +229,31 @@ public class NWHAutonomousDriver : MonoBehaviour
         currentSpeedMeterPerSec = currentSpeed; 
         currentSpeedKmPerHour = currentSpeed * 3.6f;
 
-        float safeSpeed = Mathf.Max(currentSpeed, 1f); 
-        foreach (var obs in obstacleEvents)
+        if (demoEndPending && Mathf.Abs(currentSpeed) <= demoEndStopSpeedThreshold)
         {
-            if (!obs.hasPassed && currentWaypointIndex <= obs.obstacleIndex)
+            CompleteDemoEnd();
+            return;
+        }
+
+        if (!demoEndPending)
+        {
+            float safeSpeed = Mathf.Max(currentSpeed, 1f);
+            CheckUpcomingEventFeedback(safeSpeed);
+
+            foreach (var obs in obstacleEvents)
             {
-                float distToObs = GetDistanceToWaypoint(obs.obstacleIndex);
-                if (distToObs >= 0f)
+                if (!obs.hasPassed && currentWaypointIndex <= obs.obstacleIndex)
                 {
-                    float timeToArrival = distToObs / safeSpeed;
-                    
-                    if (!obs.isBraking && timeToArrival <= obs.secondsBeforeTrigger)
+                    float distToObs = GetDistanceToWaypoint(obs.obstacleIndex);
+                    if (distToObs >= 0f)
                     {
-                        obs.isBraking = true;
-                        TriggerEvent(DrivingState.Acceleration, obs.targetSpeed, 0f, obs.brakeIntensity);
+                        float timeToArrival = distToObs / safeSpeed;
+
+                        if (!obs.isBraking && timeToArrival <= obs.secondsBeforeTrigger)
+                        {
+                            obs.isBraking = true;
+                            TriggerEvent(DrivingState.Acceleration, obs.targetSpeed, 0f, obs.brakeIntensity);
+                        }
                     }
                 }
             }
@@ -206,7 +273,9 @@ public class NWHAutonomousDriver : MonoBehaviour
             currentSteeringSpeed = 3f;        
         }
 
-        float targetSteering = Mathf.Clamp(angleToTarget / currentSteeringSensitivity, -1f, 1f); 
+        float targetSteering = demoEndPending
+            ? 0f
+            : Mathf.Clamp(angleToTarget / currentSteeringSensitivity, -1f, 1f);
         smoothSteering = Mathf.Lerp(smoothSteering, targetSteering, Time.fixedDeltaTime * currentSteeringSpeed);
 
         float targetStateSpeed = defaultMaxSpeed;
@@ -256,10 +325,23 @@ public class NWHAutonomousDriver : MonoBehaviour
         vehicleController.input.Steering = smoothSteering;
         vehicleController.input.Throttle = throttleInput;
         vehicleController.input.Brakes = brakeInput;
+        vehicleController.input.Handbrake = 0f;
+
+        if (demoEndPending)
+            return;
 
         if (distanceToTarget < waypointThreshold || (dotProduct < 0f && distanceToTarget < waypointThreshold * 2f))
         {
-            CheckWaypointEvent(currentWaypointIndex);
+            int passedWaypointIndex = currentWaypointIndex;
+            CheckWaypointEvent(passedWaypointIndex);
+
+            if (stopAtDemoEndWaypoint &&
+                !IsDemoEnded &&
+                passedWaypointIndex == demoEndWaypointIndex)
+            {
+                BeginDemoEnd();
+                return;
+            }
 
             if (currentWaypointIndex == waypoints.Length - 1)
             {
@@ -271,6 +353,17 @@ public class NWHAutonomousDriver : MonoBehaviour
                     {
                         obs.isBraking = false;
                         obs.hasPassed = false;
+                        obs.feedbackTriggered = false;
+                    }
+
+                    foreach (var ev in waypointEvents)
+                    {
+                        ev.feedbackTriggered = false;
+                    }
+
+                    foreach (var corner in smoothCornerEvents)
+                    {
+                        corner.feedbackTriggered = false;
                     }
                 }
                 else
@@ -282,6 +375,98 @@ public class NWHAutonomousDriver : MonoBehaviour
             {
                 currentWaypointIndex++;
             }
+        }
+    }
+
+    /// <summary>
+    /// Starts autonomous driving. Connect this method to a UI Button OnClick event.
+    /// </summary>
+    public void StartDriving()
+    {
+        if (IsDemoEnded)
+        {
+            Debug.LogWarning(
+                "[NDRT] Demo has already ended. Reload the scene before starting again.",
+                this);
+            return;
+        }
+
+        if (vehicleController != null)
+        {
+            vehicleController.input.Brakes = 0f;
+            vehicleController.input.Handbrake = 0f;
+
+            if (vehicleController.powertrain != null &&
+                vehicleController.powertrain.transmission != null)
+            {
+                vehicleController.powertrain.transmission.ShiftInto(1, true);
+            }
+        }
+
+        IsDriving = true;
+        Debug.Log("[NDRT] Autonomous driving started.", this);
+    }
+
+    /// <summary>
+    /// Stops autonomous driving, shifts to neutral, and applies the parking brake.
+    /// </summary>
+    public void StopDriving()
+    {
+        IsDriving = false;
+        HoldVehicle();
+        Debug.Log("[NDRT] Autonomous driving stopped.", this);
+    }
+
+    private void BeginDemoEnd()
+    {
+        demoEndPending = true;
+
+        // Keep applying the emergency stop until the vehicle is physically
+        // stationary. A duration of zero prevents UpdateStateTimer() from
+        // returning the vehicle to Normal before it has stopped.
+        currentState = DrivingState.EmergencyStop;
+        currentTargetSpeed = 0f;
+        activeSpeedLimit = 0f;
+        stateTimer = 0f;
+
+        Debug.Log(
+            $"[NDRT] Demo end requested at waypoint {demoEndWaypointIndex}. Waiting for the vehicle to stop.",
+            this);
+    }
+
+    private void CompleteDemoEnd()
+    {
+        demoEndPending = false;
+        IsDemoEnded = true;
+        IsDriving = false;
+
+        currentState = DrivingState.EmergencyStop;
+        currentTargetSpeed = 0f;
+        activeSpeedLimit = 0f;
+        stateTimer = 0f;
+
+        HoldVehicle();
+        onDemoEnded?.Invoke();
+
+        Debug.Log("[NDRT] Demo ended. The vehicle is stopped.", this);
+    }
+
+    private void HoldVehicle()
+    {
+        if (vehicleController == null)
+            return;
+
+        vehicleController.input.Steering = 0f;
+        vehicleController.input.Throttle = 0f;
+        // In NWH automatic D/N/R mode, applying the service brake while in
+        // neutral is interpreted as a request to shift into reverse.
+        vehicleController.input.Brakes = 0f;
+        vehicleController.input.Handbrake = 1f;
+
+        if (vehicleController.powertrain != null &&
+            vehicleController.powertrain.transmission != null)
+        {
+            vehicleController.powertrain.transmission.ShiftInto(0, true);
         }
     }
 
@@ -548,6 +733,151 @@ public class NWHAutonomousDriver : MonoBehaviour
         currentTargetSpeed = speed;
         stateTimer = duration;
         activeBrakeIntensity = brakePower;
+    }
+
+    private void CheckUpcomingEventFeedback(float safeSpeed)
+    {
+        if (eventFeedbackController == null ||
+            !eventFeedbackController.MasterFeedbackEnabled ||
+            demoEndPending ||
+            IsDemoEnded)
+            return;
+
+        foreach (var ev in waypointEvents)
+        {
+            NDRTFeedbackEventType fallbackType =
+                GetWaypointFeedbackFallback(ev);
+            NDRTFeedbackEventType feedbackType =
+                NDRTEventFeedbackController.ResolveFeedbackType(
+                    ev.feedbackType,
+                    ev.feedbackIcon,
+                    fallbackType);
+
+            TryTriggerUpcomingFeedback(
+                ev.targetIndex,
+                safeSpeed,
+                ev.feedbackIcon,
+                feedbackType,
+                ref ev.feedbackTriggered);
+        }
+
+        foreach (var obs in obstacleEvents)
+        {
+            NDRTFeedbackEventType feedbackType =
+                NDRTEventFeedbackController.ResolveFeedbackType(
+                    obs.feedbackType,
+                    obs.feedbackIcon,
+                    NDRTFeedbackEventType.SpeedBump);
+
+            TryTriggerUpcomingFeedback(
+                obs.obstacleIndex,
+                safeSpeed,
+                obs.feedbackIcon,
+                feedbackType,
+                ref obs.feedbackTriggered);
+        }
+
+        foreach (var corner in smoothCornerEvents)
+        {
+            NDRTFeedbackEventType fallbackType =
+                GetTurnFeedbackType(corner.startIndex);
+            NDRTFeedbackEventType feedbackType =
+                NDRTEventFeedbackController.ResolveFeedbackType(
+                    corner.feedbackType,
+                    corner.feedbackIcon,
+                    fallbackType);
+
+            TryTriggerUpcomingFeedback(
+                corner.startIndex,
+                safeSpeed,
+                corner.feedbackIcon,
+                feedbackType,
+                ref corner.feedbackTriggered);
+        }
+    }
+
+    private void TryTriggerUpcomingFeedback(
+        int targetIndex,
+        float safeSpeed,
+        Sprite feedbackIcon,
+        NDRTFeedbackEventType feedbackType,
+        ref bool feedbackTriggered)
+    {
+        if (feedbackTriggered)
+            return;
+
+        // Do not announce events that occur after the configured demo end.
+        if (stopAtDemoEndWaypoint && targetIndex > demoEndWaypointIndex)
+            return;
+
+        float distance = GetDistanceToWaypoint(targetIndex);
+        if (distance < 0f)
+            return;
+
+        float timeToEvent = distance / safeSpeed;
+        if (timeToEvent <= feedbackLeadTimeSeconds)
+        {
+            feedbackTriggered = true;
+            eventFeedbackController.PlayFeedback(
+                feedbackType,
+                feedbackIcon);
+        }
+    }
+
+    private NDRTFeedbackEventType GetWaypointFeedbackFallback(
+        WaypointEvent waypointEvent)
+    {
+        switch (waypointEvent.targetState)
+        {
+            case DrivingState.EmergencyStop:
+                return NDRTFeedbackEventType.EmergencyStop;
+
+            case DrivingState.SharpTurn:
+                return GetTurnFeedbackType(waypointEvent.targetIndex);
+
+            case DrivingState.Acceleration:
+            case DrivingState.Normal:
+            default:
+                return NDRTFeedbackEventType.Acceleration;
+        }
+    }
+
+    private NDRTFeedbackEventType GetTurnFeedbackType(int waypointIndex)
+    {
+        if (waypoints == null || waypoints.Length < 3)
+            return NDRTFeedbackEventType.RightCurve;
+
+        int pivotIndex = Mathf.Clamp(
+            waypointIndex,
+            1,
+            waypoints.Length - 2);
+
+        Transform previous = waypoints[pivotIndex - 1];
+        Transform pivot = waypoints[pivotIndex];
+        Transform next = waypoints[pivotIndex + 1];
+
+        if (previous == null || pivot == null || next == null)
+            return NDRTFeedbackEventType.RightCurve;
+
+        Vector3 incoming = pivot.position - previous.position;
+        Vector3 outgoing = next.position - pivot.position;
+        incoming.y = 0f;
+        outgoing.y = 0f;
+
+        if (incoming.sqrMagnitude < 0.0001f ||
+            outgoing.sqrMagnitude < 0.0001f)
+        {
+            return NDRTFeedbackEventType.RightCurve;
+        }
+
+        float signedTurn = Vector3.SignedAngle(
+            incoming,
+            outgoing,
+            Vector3.up);
+
+        return signedTurn < 0f
+            ? NDRTFeedbackEventType.LeftCurve
+            : NDRTFeedbackEventType.RightCurve;
     }
 
     private float GetDistanceToWaypoint(int targetIdx)
