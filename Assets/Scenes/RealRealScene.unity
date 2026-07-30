@@ -116720,6 +116720,15 @@ MonoBehaviour:
   defaultMaxSpeed: 14
   minCornerSpeed: 10
   steeringSmoothness: 5
+  steeringDeadZoneDegrees: 1.5
+  maxSteeringChangePerSecond: 2.5
+  sharpTurnMaxSteeringChangePerSecond: 5
+  speedControlDeadZone: 0.3
+  throttleRiseSmoothTime: 0.18
+  throttleReleaseSmoothTime: 0.08
+  brakeRiseSmoothTime: 0.12
+  brakeReleaseSmoothTime: 0.08
+  emergencyBrakeRiseSmoothTime: 0.04
   currentState: 0
   activeSpeedLimit: 0
   currentSpeedMeterPerSec: 0
@@ -117288,7 +117297,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &214219117
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -484354,13 +484363,22 @@ MonoBehaviour:
   motionEnabled: 1
   ackTimeout: 250
   motionGain: 1
-  pitchGain: 1.2
-  rollGain: 0.6
-  velocitySmoothingTime: 0.03
-  maxTelemetryAcceleration: 12
-  tiltDeadZoneDegrees: 0.1
-  maxPitchDegrees: 0
-  maxRollDegrees: 10
+  pitchGain: 1.3
+  rollGain: 0.7
+  velocitySmoothingTime: 0.042999998
+  velocityStopReturnSmoothingTime: 0.010662
+  telemetryStopSpeedThreshold: 0.2
+  useTelemetryAccelerationLimit: 0
+  maxTelemetryAcceleration: 18
+  tiltDeadZoneDegrees: 0.26139
+  pitchTargetUpdateThresholdDegrees: 0.39279997
+  rollTargetUpdateThresholdDegrees: 0.43708
+  maxPitchDegrees: 8
+  maxRollDegrees: 8
+  pitchFollowSmoothTime: 0.079
+  pitchReturnSmoothTime: 0.017808
+  rollFollowSmoothTime: 0.0875
+  rollReturnSmoothTime: 0.021654999
 --- !u!1 &894229832
 GameObject:
   m_ObjectHideFlags: 0
@@ -695176,6 +695194,14 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 2557327687969158011, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
+      propertyPath: powertrain.transmission.gears.Array.size
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 2557327687969158011, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
+      propertyPath: powertrain.transmission.gears.Array.data[2]
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2557327687969158011, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
       propertyPath: steering.speedSensitiveSteeringCurve.m_Curve.Array.size
       value: 2
       objectReference: {fileID: 0}
@@ -695266,6 +695292,10 @@ PrefabInstance:
     - target: {fileID: 5838755670916549733, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
       propertyPath: m_Enabled
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7192846503213478102, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
+      propertyPath: m_Enabled
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 7708103814496110088, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
       propertyPath: m_LocalPosition.x
@@ -837479,6 +837509,156 @@ Light:
   m_UseViewFrustumForShadowCasterCull: 1
   m_ShadowRadius: 0
   m_ShadowAngle: 0
+--- !u!1 &1539590410
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1539590413}
+  - component: {fileID: 1539590412}
+  - component: {fileID: 1539590411}
+  m_Layer: 0
+  m_Name: AudioChecker
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!114 &1539590411
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1539590410}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bff9a4b240f795546b898314c00a0031, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  frontLeftEnabled: 1
+  frontRightEnabled: 1
+  rearLeftEnabled: 1
+  rearRightEnabled: 1
+  testFrequency: 440
+  testVolume: 0.15
+  testDuration: 0.8
+  sequenceGap: 0.2
+  muteOtherAudioWhileTesting: 1
+--- !u!82 &1539590412
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1539590410}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 0}
+  m_PlayOnAwake: 1
+  m_Volume: 1
+  m_Pitch: 1
+  Loop: 0
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 128
+  DopplerLevel: 1
+  MinDistance: 1
+  MaxDistance: 500
+  Pan2D: 0
+  rolloffMode: 0
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+--- !u!4 &1539590413
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1539590410}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 143.45589, y: 6.1253614, z: 402.97916}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1539843821
 GameObject:
   m_ObjectHideFlags: 0
@@ -1077454,13 +1077634,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 38118848a460d45c38b3f027a692d463, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  clientType: 1
-  motionEnabled: 0
-  ackTimeout: 250
-  motionSource: {fileID: 0}
-  ActuateClient: {fileID: 0}
-  currentPosition: {x: 0, y: 0, z: 0}
-  previousPosition: {x: 0, y: 0, z: 0}
 --- !u!65 &1985879484
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -1158140,7 +1158313,7 @@ Transform:
   m_GameObject: {fileID: 2131540858}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.33, y: -0.1, z: -1.19}
+  m_LocalPosition: {x: 0.33, y: 0.9, z: -1.19}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -1167547,3 +1167720,4 @@ SceneRoots:
   - {fileID: 1885567107}
   - {fileID: 847604080}
   - {fileID: 1274350813}
+  - {fileID: 1539590413}
