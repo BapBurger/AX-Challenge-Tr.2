@@ -17,8 +17,10 @@ public class WaypointEvent
     public int targetIndex;
     public DrivingState targetState;
     public float targetSpeed;
-    [Tooltip("이 이벤트 3초 전 팝업에 표시할 아이콘")]
+    [Tooltip("이 이벤트 사전 팝업에 표시할 아이콘")]
     public Sprite feedbackIcon;
+    [Tooltip("Automatic은 현재 아이콘 이름과 주행 상태를 이용해 유형을 자동 선택합니다.")]
+    public NDRTFeedbackEventType feedbackType = NDRTFeedbackEventType.Automatic;
     [Tooltip("브레이크 세기 (낮을수록 부드럽게 감속. 기본값 1.5)")]
     public float brakeIntensity = 1.5f;
     public float duration;
@@ -43,8 +45,10 @@ public class ObstacleEvent
     [Tooltip("방지턱/코너를 밟고 난 후 몇 초 뒤에 원래 속도로 가속할지")]
     public float holdTimeAfterPass = 2f;
 
-    [Tooltip("이 장애물 3초 전 팝업에 표시할 아이콘")]
+    [Tooltip("이 장애물 사전 팝업에 표시할 아이콘")]
     public Sprite feedbackIcon;
+    [Tooltip("Automatic은 현재 아이콘 이름을 이용해 커브 또는 방지턱 유형을 자동 선택합니다.")]
+    public NDRTFeedbackEventType feedbackType = NDRTFeedbackEventType.Automatic;
 
     // 내부 계산용 변수 (인스펙터에 보이지 않음)
     [HideInInspector] public bool isBraking = false;
@@ -61,8 +65,10 @@ public class SmoothCornerEvent
     [Tooltip("부드러운 곡선 추적을 끝낼 웨이포인트 인덱스입니다.")]
     [Min(1)] public int endIndex = 1;
 
-    [Tooltip("커브 시작 3초 전 팝업에 표시할 아이콘")]
+    [Tooltip("커브 시작 전 팝업에 표시할 아이콘")]
     public Sprite feedbackIcon;
+    [Tooltip("Automatic은 현재 아이콘 이름과 경로 방향을 이용해 좌/우회전을 자동 선택합니다.")]
+    public NDRTFeedbackEventType feedbackType = NDRTFeedbackEventType.Automatic;
 
     [HideInInspector] public bool feedbackTriggered;
 }
@@ -731,33 +737,61 @@ public class NWHAutonomousDriver : MonoBehaviour
 
     private void CheckUpcomingEventFeedback(float safeSpeed)
     {
-        if (eventFeedbackController == null || demoEndPending || IsDemoEnded)
+        if (eventFeedbackController == null ||
+            !eventFeedbackController.MasterFeedbackEnabled ||
+            demoEndPending ||
+            IsDemoEnded)
             return;
 
         foreach (var ev in waypointEvents)
         {
+            NDRTFeedbackEventType fallbackType =
+                GetWaypointFeedbackFallback(ev);
+            NDRTFeedbackEventType feedbackType =
+                NDRTEventFeedbackController.ResolveFeedbackType(
+                    ev.feedbackType,
+                    ev.feedbackIcon,
+                    fallbackType);
+
             TryTriggerUpcomingFeedback(
                 ev.targetIndex,
                 safeSpeed,
                 ev.feedbackIcon,
+                feedbackType,
                 ref ev.feedbackTriggered);
         }
 
         foreach (var obs in obstacleEvents)
         {
+            NDRTFeedbackEventType feedbackType =
+                NDRTEventFeedbackController.ResolveFeedbackType(
+                    obs.feedbackType,
+                    obs.feedbackIcon,
+                    NDRTFeedbackEventType.SpeedBump);
+
             TryTriggerUpcomingFeedback(
                 obs.obstacleIndex,
                 safeSpeed,
                 obs.feedbackIcon,
+                feedbackType,
                 ref obs.feedbackTriggered);
         }
 
         foreach (var corner in smoothCornerEvents)
         {
+            NDRTFeedbackEventType fallbackType =
+                GetTurnFeedbackType(corner.startIndex);
+            NDRTFeedbackEventType feedbackType =
+                NDRTEventFeedbackController.ResolveFeedbackType(
+                    corner.feedbackType,
+                    corner.feedbackIcon,
+                    fallbackType);
+
             TryTriggerUpcomingFeedback(
                 corner.startIndex,
                 safeSpeed,
                 corner.feedbackIcon,
+                feedbackType,
                 ref corner.feedbackTriggered);
         }
     }
@@ -766,6 +800,7 @@ public class NWHAutonomousDriver : MonoBehaviour
         int targetIndex,
         float safeSpeed,
         Sprite feedbackIcon,
+        NDRTFeedbackEventType feedbackType,
         ref bool feedbackTriggered)
     {
         if (feedbackTriggered)
@@ -783,8 +818,66 @@ public class NWHAutonomousDriver : MonoBehaviour
         if (timeToEvent <= feedbackLeadTimeSeconds)
         {
             feedbackTriggered = true;
-            eventFeedbackController.PlayFeedback(feedbackIcon);
+            eventFeedbackController.PlayFeedback(
+                feedbackType,
+                feedbackIcon);
         }
+    }
+
+    private NDRTFeedbackEventType GetWaypointFeedbackFallback(
+        WaypointEvent waypointEvent)
+    {
+        switch (waypointEvent.targetState)
+        {
+            case DrivingState.EmergencyStop:
+                return NDRTFeedbackEventType.EmergencyStop;
+
+            case DrivingState.SharpTurn:
+                return GetTurnFeedbackType(waypointEvent.targetIndex);
+
+            case DrivingState.Acceleration:
+            case DrivingState.Normal:
+            default:
+                return NDRTFeedbackEventType.Acceleration;
+        }
+    }
+
+    private NDRTFeedbackEventType GetTurnFeedbackType(int waypointIndex)
+    {
+        if (waypoints == null || waypoints.Length < 3)
+            return NDRTFeedbackEventType.RightCurve;
+
+        int pivotIndex = Mathf.Clamp(
+            waypointIndex,
+            1,
+            waypoints.Length - 2);
+
+        Transform previous = waypoints[pivotIndex - 1];
+        Transform pivot = waypoints[pivotIndex];
+        Transform next = waypoints[pivotIndex + 1];
+
+        if (previous == null || pivot == null || next == null)
+            return NDRTFeedbackEventType.RightCurve;
+
+        Vector3 incoming = pivot.position - previous.position;
+        Vector3 outgoing = next.position - pivot.position;
+        incoming.y = 0f;
+        outgoing.y = 0f;
+
+        if (incoming.sqrMagnitude < 0.0001f ||
+            outgoing.sqrMagnitude < 0.0001f)
+        {
+            return NDRTFeedbackEventType.RightCurve;
+        }
+
+        float signedTurn = Vector3.SignedAngle(
+            incoming,
+            outgoing,
+            Vector3.up);
+
+        return signedTurn < 0f
+            ? NDRTFeedbackEventType.LeftCurve
+            : NDRTFeedbackEventType.RightCurve;
     }
 
     private float GetDistanceToWaypoint(int targetIdx)
