@@ -80931,6 +80931,15 @@ MonoBehaviour:
   defaultMaxSpeed: 14
   minCornerSpeed: 10
   steeringSmoothness: 5
+  steeringDeadZoneDegrees: 1.5
+  maxSteeringChangePerSecond: 2.5
+  sharpTurnMaxSteeringChangePerSecond: 5
+  speedControlDeadZone: 0.3
+  throttleRiseSmoothTime: 0.18
+  throttleReleaseSmoothTime: 0.08
+  brakeRiseSmoothTime: 0.12
+  brakeReleaseSmoothTime: 0.08
+  emergencyBrakeRiseSmoothTime: 0.04
   currentState: 0
   activeSpeedLimit: 0
   currentSpeedMeterPerSec: 0
@@ -330113,10 +330122,19 @@ MonoBehaviour:
   pitchGain: 1.2
   rollGain: 0.6
   velocitySmoothingTime: 0.03
+  velocityStopReturnSmoothingTime: 0.012
+  telemetryStopSpeedThreshold: 0.2
+  useTelemetryAccelerationLimit: 0
   maxTelemetryAcceleration: 12
   tiltDeadZoneDegrees: 0.1
+  pitchTargetUpdateThresholdDegrees: 0.18
+  rollTargetUpdateThresholdDegrees: 0.22
   maxPitchDegrees: 0
   maxRollDegrees: 10
+  pitchFollowSmoothTime: 0.05
+  pitchReturnSmoothTime: 0.025
+  rollFollowSmoothTime: 0.06
+  rollReturnSmoothTime: 0.035
 --- !u!1 &894396452
 GameObject:
   m_ObjectHideFlags: 0
@@ -799585,6 +799603,65 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.8845957, y: 1, z: 1}
   m_Center: {x: 0.0928581, y: 0, z: 0.0000002870382}
+--- !u!1 &847100000000000001
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 847100000000000002}
+  - component: {fileID: 847100000000000003}
+  m_Layer: 0
+  m_Name: NDRT Start Sequence
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &847100000000000002
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 847100000000000001}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &847100000000000003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 847100000000000001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8e64cb6f5d4a4c3db54eb6f9da67520e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  cameraRig: {fileID: 2131540863}
+  gameplayCamera: {fileID: 1528970968}
+  vehicleRoot: {fileID: 213210830}
+  autonomousDriver: {fileID: 213210831}
+  gameplayUiRoots:
+  - {fileID: 1327846223}
+  - {fileID: 44867260}
+  fixedCameraVehicleLocalOffset: {x: -3.8, y: 0.8, z: 0.6}
+  vehicleArrivalDuration: 5.5
+  vehicleArrivalDistance: 7.5
+  introStopForwardOffset: 2.5
+  panelFadeInDuration: 0.7
+  panelFadeOutDuration: 0.35
+  panelDistanceFromCamera: 0.6
+  panelWorldScale: 0.00062
 --- !u!1 &1043180889805925223
 GameObject:
   m_ObjectHideFlags: 0
@@ -799719,3 +799796,4 @@ SceneRoots:
   - {fileID: 1885567107}
   - {fileID: 847604080}
   - {fileID: 1274350813}
+  - {fileID: 847100000000000002}

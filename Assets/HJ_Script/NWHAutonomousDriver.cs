@@ -115,6 +115,39 @@ public class NWHAutonomousDriver : MonoBehaviour
     public float minCornerSpeed = 5f;
     public float steeringSmoothness = 5f;
 
+    [Header("Vehicle Body Stabilization")]
+    [Range(0f, 5f)]
+    [Tooltip("이 각도 이내의 조향 오차는 무시하되 경계에서 입력이 갑자기 끊기지 않도록 연속적으로 처리합니다.")]
+    public float steeringDeadZoneDegrees = 1.5f;
+
+    [Min(0f)]
+    [Tooltip("일반 주행에서 조향 입력이 초당 변할 수 있는 최대량입니다. 낮을수록 차체 Roll이 부드럽습니다. 0 = 제한 없음.")]
+    public float maxSteeringChangePerSecond = 2.5f;
+
+    [Min(0f)]
+    [Tooltip("Sharp Turn 상태에서 사용하는 조향 입력의 초당 최대 변화량입니다.")]
+    public float sharpTurnMaxSteeringChangePerSecond = 5f;
+
+    [Range(0f, 2f)]
+    [Tooltip("목표 속도와의 차이가 이 값(m/s) 이내이면 가속과 브레이크를 모두 쉬게 합니다.")]
+    public float speedControlDeadZone = 0.3f;
+
+    [Range(0f, 1f)]
+    public float throttleRiseSmoothTime = 0.18f;
+
+    [Range(0f, 1f)]
+    public float throttleReleaseSmoothTime = 0.08f;
+
+    [Range(0f, 1f)]
+    public float brakeRiseSmoothTime = 0.12f;
+
+    [Range(0f, 1f)]
+    public float brakeReleaseSmoothTime = 0.08f;
+
+    [Range(0f, 0.2f)]
+    [Tooltip("Emergency Stop 상태에서 브레이크가 올라오는 시간입니다.")]
+    public float emergencyBrakeRiseSmoothTime = 0.04f;
+
     [Header("Active State & Speed Monitor")]
     public DrivingState currentState = DrivingState.Normal;
     [Tooltip("현재 실시간으로 맞춰가고 있는 제한 속도")]
@@ -146,6 +179,11 @@ public class NWHAutonomousDriver : MonoBehaviour
 
     private float stateTimer = 0f;
     private float smoothSteering = 0f;
+    private float steeringSmoothVelocity = 0f;
+    private float smoothThrottle = 0f;
+    private float throttleSmoothVelocity = 0f;
+    private float smoothBrake = 0f;
+    private float brakeSmoothVelocity = 0f;
 
     private Vector3 smoothedTargetPosition;
     private bool isTargetInitialized = false;
@@ -219,11 +257,7 @@ public class NWHAutonomousDriver : MonoBehaviour
 
         float dotProduct = Vector3.Dot(transform.forward, realDirectionToTarget.normalized);
         float angleToTarget = Vector3.SignedAngle(transform.forward, smoothDirectionToTarget, Vector3.up);
-
-        if (Mathf.Abs(angleToTarget) < 1.5f)
-        {
-            angleToTarget = 0f; 
-        }
+        angleToTarget = ApplyContinuousDeadZone(angleToTarget, steeringDeadZoneDegrees);
 
         float currentSpeed = vehicleController.Speed;
         currentSpeedMeterPerSec = currentSpeed; 
@@ -259,13 +293,24 @@ public class NWHAutonomousDriver : MonoBehaviour
             }
         }
 
-        float currentSteeringSensitivity = 40f; 
-        float currentSteeringSpeed = steeringSmoothness;
+        float highSpeedBlend = Mathf.SmoothStep(
+            0f,
+            1f,
+            Mathf.InverseLerp(8f, 12f, currentSpeed)
+        );
+        float currentSteeringSensitivity = Mathf.Lerp(40f, 60f, highSpeedBlend);
+        float currentSteeringSpeed = Mathf.Lerp(
+            steeringSmoothness,
+            3f,
+            highSpeedBlend
+        );
+        float currentMaxSteeringChange = maxSteeringChangePerSecond;
 
         if (currentState == DrivingState.SharpTurn)
         {
             currentSteeringSensitivity = 15f; 
-            currentSteeringSpeed = 20f;       
+            currentSteeringSpeed = 20f;
+            currentMaxSteeringChange = sharpTurnMaxSteeringChangePerSecond;
         }
         else if (currentSpeed > 10f)
         {
@@ -273,10 +318,23 @@ public class NWHAutonomousDriver : MonoBehaviour
             currentSteeringSpeed = 3f;        
         }
 
-        float targetSteering = demoEndPending
-            ? 0f
-            : Mathf.Clamp(angleToTarget / currentSteeringSensitivity, -1f, 1f);
-        smoothSteering = Mathf.Lerp(smoothSteering, targetSteering, Time.fixedDeltaTime * currentSteeringSpeed);
+        float targetSteering = Mathf.Clamp(
+            angleToTarget / currentSteeringSensitivity,
+            -1f,
+            1f
+        );
+        float steeringSmoothTime = 1f / Mathf.Max(0.01f, currentSteeringSpeed);
+        float steeringMaxSpeed = currentMaxSteeringChange <= 0f
+            ? Mathf.Infinity
+            : currentMaxSteeringChange;
+        smoothSteering = Mathf.SmoothDamp(
+            smoothSteering,
+            targetSteering,
+            ref steeringSmoothVelocity,
+            steeringSmoothTime,
+            steeringMaxSpeed,
+            Time.fixedDeltaTime
+        );
 
         float targetStateSpeed = defaultMaxSpeed;
 
@@ -303,28 +361,55 @@ public class NWHAutonomousDriver : MonoBehaviour
 
         float speedError = activeSpeedLimit - currentSpeed;
         
-        float throttleInput = 0f;
-        float brakeInput = 0f;
+        float targetThrottleInput = 0f;
+        float targetBrakeInput = 0f;
+        float speedDeadZone = Mathf.Max(0f, speedControlDeadZone);
 
         if (currentState == DrivingState.EmergencyStop)
         {
-            throttleInput = 0f;
-            if (currentSpeed > 0.5f) brakeInput = 1f;
-            else brakeInput = 0f;
+            targetThrottleInput = 0f;
+            targetBrakeInput = currentSpeed > 0.5f ? 1f : 0f;
         }
-        else if (speedError > 0)
+        else if (speedError > speedDeadZone)
         {
-            throttleInput = Mathf.Clamp01(speedError / 5f);
+            targetThrottleInput = Mathf.Clamp01(
+                (speedError - speedDeadZone) / 5f
+            );
         }
-        else
+        else if (speedError < -speedDeadZone)
         {
-            brakeInput = Mathf.Clamp01(-speedError / 5f);
-            if (activeSpeedLimit < 0.5f && currentSpeed < 0.5f) brakeInput = 0f;
+            targetBrakeInput = Mathf.Clamp01(
+                (-speedError - speedDeadZone) / 5f
+            );
+            if (activeSpeedLimit < 0.5f && currentSpeed < 0.5f)
+                targetBrakeInput = 0f;
         }
 
+        float throttleSmoothTime = targetThrottleInput > smoothThrottle
+            ? throttleRiseSmoothTime
+            : throttleReleaseSmoothTime;
+        float brakeSmoothTime = targetBrakeInput > smoothBrake
+            ? (currentState == DrivingState.EmergencyStop
+                ? emergencyBrakeRiseSmoothTime
+                : brakeRiseSmoothTime)
+            : brakeReleaseSmoothTime;
+
+        smoothThrottle = SmoothInput(
+            smoothThrottle,
+            targetThrottleInput,
+            ref throttleSmoothVelocity,
+            throttleSmoothTime
+        );
+        smoothBrake = SmoothInput(
+            smoothBrake,
+            targetBrakeInput,
+            ref brakeSmoothVelocity,
+            brakeSmoothTime
+        );
+
         vehicleController.input.Steering = smoothSteering;
-        vehicleController.input.Throttle = throttleInput;
-        vehicleController.input.Brakes = brakeInput;
+        vehicleController.input.Throttle = smoothThrottle;
+        vehicleController.input.Brakes = smoothBrake;
         vehicleController.input.Handbrake = 0f;
 
         if (demoEndPending)
@@ -690,6 +775,41 @@ public class NWHAutonomousDriver : MonoBehaviour
 
         return ((knotB - knot) / denominator) * a
             + ((knot - knotA) / denominator) * b;
+    }
+
+    private static float ApplyContinuousDeadZone(float value, float deadZone)
+    {
+        float threshold = Mathf.Max(0f, deadZone);
+        float magnitude = Mathf.Abs(value);
+        if (magnitude <= threshold)
+            return 0f;
+
+        return Mathf.Sign(value) * (magnitude - threshold);
+    }
+
+    private static float SmoothInput(
+        float current,
+        float target,
+        ref float currentVelocity,
+        float smoothTime
+    )
+    {
+        float clampedTarget = Mathf.Clamp01(target);
+        float responseTime = Mathf.Max(0f, smoothTime);
+        if (responseTime <= 0f)
+        {
+            currentVelocity = 0f;
+            return clampedTarget;
+        }
+
+        return Mathf.SmoothDamp(
+            current,
+            clampedTarget,
+            ref currentVelocity,
+            responseTime,
+            Mathf.Infinity,
+            Time.fixedDeltaTime
+        );
     }
 
     private void UpdateStateTimer()
