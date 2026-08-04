@@ -699,7 +699,12 @@ public sealed class VehicleAudioRoutingController : MonoBehaviour
 
     private IQuestAudioOutputBackend GetQuestBackend()
     {
-        return questOutputBackend as IQuestAudioOutputBackend;
+        IQuestAudioOutputBackend assignedBackend =
+            questOutputBackend as IQuestAudioOutputBackend;
+        if (assignedBackend != null)
+            return assignedBackend;
+
+        return QuestAudioOutputBackend.Instance;
     }
 
     private void WarnAboutUnavailableRouting(bool questReady)

@@ -153,6 +153,10 @@ public sealed class NDRTEventFeedbackController : MonoBehaviour
     [Range(0f, 1f)]
     [SerializeField] private float alertVolume = 0.65f;
 
+    [Header("Audio Output Routing")]
+    [Tooltip("Send alert sounds to the Meta Quest / Oculus Windows playback device instead of Unity's external Quad output.")]
+    [SerializeField] private bool routeAudioToQuest = true;
+
     [Header("Event Profiles")]
     [SerializeField]
     private NDRTEventFeedbackProfile accelerationProfile =
@@ -180,6 +184,7 @@ public sealed class NDRTEventFeedbackController : MonoBehaviour
     private float lastFeedbackTime = -999f;
     private bool leftHapticsActive;
     private bool rightHapticsActive;
+    private QuestAudioOutputBackend questAudioBackend;
 
     public bool MasterFeedbackEnabled => masterFeedbackEnabled;
     public bool VisualFeedbackEnabled => visualFeedbackEnabled;
@@ -203,6 +208,13 @@ public sealed class NDRTEventFeedbackController : MonoBehaviour
         audioSource.playOnAwake = false;
         audioSource.loop = false;
         audioSource.spatialBlend = 0f;
+
+        if (routeAudioToQuest)
+        {
+            questAudioBackend = QuestAudioOutputBackend.GetOrCreate();
+            questAudioBackend.RegisterSource("NDRT Alert", audioSource);
+            questAudioBackend.SetSourceOutputEnabled(audioSource, true);
+        }
 
         SetVisualVisible(false);
     }
@@ -533,6 +545,12 @@ public sealed class NDRTEventFeedbackController : MonoBehaviour
     {
         StopActiveFeedback();
         SetVisualVisible(false);
+    }
+
+    private void OnDestroy()
+    {
+        if (questAudioBackend != null && audioSource != null)
+            questAudioBackend.UnregisterSource(audioSource);
     }
 
     private void StopActiveFeedback()

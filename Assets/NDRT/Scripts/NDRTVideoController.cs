@@ -10,12 +10,21 @@ public class NDRTVideoController : MonoBehaviour
 
     [SerializeField] private bool showPosterOnStart = true;
 
+    [Header("Audio Output Routing")]
+    [Tooltip("Send video audio to the Meta Quest / Oculus Windows playback device instead of Unity's external Quad output.")]
+    [SerializeField] private bool routeAudioToQuest = true;
+
+    [Tooltip("Optional. A dedicated 2D AudioSource is created automatically when empty.")]
+    [SerializeField] private AudioSource questAudioSource;
+
     private VideoPlayer videoPlayer;
+    private QuestAudioOutputBackend questAudioBackend;
     private bool waitingForFirstFrame;
 
     private void Awake()
     {
         videoPlayer = GetComponent<VideoPlayer>();
+        ConfigureQuestAudioOutput();
         SetPosterVisible(showPosterOnStart);
     }
 
@@ -40,6 +49,12 @@ public class NDRTVideoController : MonoBehaviour
 
         videoPlayer.frameReady -= HandleFrameReady;
         videoPlayer.loopPointReached -= HandleVideoFinished;
+    }
+
+    private void OnDestroy()
+    {
+        if (questAudioBackend != null && questAudioSource != null)
+            questAudioBackend.UnregisterSource(questAudioSource);
     }
 
     public void TogglePlayPause()
@@ -124,5 +139,30 @@ public class NDRTVideoController : MonoBehaviour
         {
             posterImage.SetActive(visible);
         }
+    }
+
+    private void ConfigureQuestAudioOutput()
+    {
+        if (!routeAudioToQuest || videoPlayer == null)
+            return;
+
+        if (questAudioSource == null)
+            questAudioSource = GetComponent<AudioSource>();
+
+        if (questAudioSource == null)
+            questAudioSource = gameObject.AddComponent<AudioSource>();
+
+        questAudioSource.playOnAwake = false;
+        questAudioSource.loop = false;
+        questAudioSource.spatialBlend = 0f;
+
+        videoPlayer.audioOutputMode = VideoAudioOutputMode.AudioSource;
+        videoPlayer.controlledAudioTrackCount = 1;
+        videoPlayer.EnableAudioTrack(0, true);
+        videoPlayer.SetTargetAudioSource(0, questAudioSource);
+
+        questAudioBackend = QuestAudioOutputBackend.GetOrCreate();
+        questAudioBackend.RegisterSource("NDRT Video", questAudioSource);
+        questAudioBackend.SetSourceOutputEnabled(questAudioSource, true);
     }
 }
