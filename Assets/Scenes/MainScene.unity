@@ -330119,22 +330119,22 @@ MonoBehaviour:
   motionEnabled: 1
   ackTimeout: 250
   motionGain: 1
-  pitchGain: 1.2
-  rollGain: 0.6
-  velocitySmoothingTime: 0.03
+  pitchGain: 1.3
+  rollGain: 0.7
+  velocitySmoothingTime: 0.043
   velocityStopReturnSmoothingTime: 0.012
   telemetryStopSpeedThreshold: 0.2
   useTelemetryAccelerationLimit: 0
-  maxTelemetryAcceleration: 12
-  tiltDeadZoneDegrees: 0.1
+  maxTelemetryAcceleration: 18
+  tiltDeadZoneDegrees: 0.26
   pitchTargetUpdateThresholdDegrees: 0.18
   rollTargetUpdateThresholdDegrees: 0.22
-  maxPitchDegrees: 0
-  maxRollDegrees: 10
-  pitchFollowSmoothTime: 0.05
-  pitchReturnSmoothTime: 0.025
-  rollFollowSmoothTime: 0.06
-  rollReturnSmoothTime: 0.035
+  maxPitchDegrees: 8
+  maxRollDegrees: 8
+  pitchFollowSmoothTime: 0.079
+  pitchReturnSmoothTime: 0.017
+  rollFollowSmoothTime: 0.0875
+  rollReturnSmoothTime: 0.0216
 --- !u!1 &894396452
 GameObject:
   m_ObjectHideFlags: 0
@@ -476624,6 +476624,14 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 2557327687969158011, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
+      propertyPath: powertrain.transmission.gears.Array.size
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 2557327687969158011, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
+      propertyPath: powertrain.transmission.gears.Array.data[2]
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2557327687969158011, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
       propertyPath: steering.speedSensitiveSteeringCurve.m_Curve.Array.size
       value: 2
       objectReference: {fileID: 0}
@@ -494164,7 +494172,7 @@ VideoPlayer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1327846223}
   m_Enabled: 1
-  m_VideoClip: {fileID: 32900000, guid: 412c40f59063c6144b5035ff3ab96663, type: 3}
+  m_VideoClip: {fileID: 32900000, guid: 6d2952a50ab6a514e9b562e5bb49abc8, type: 3}
   m_TargetCameraAlpha: 1
   m_TargetCamera3DLayout: 0
   m_TargetCamera: {fileID: 0}
