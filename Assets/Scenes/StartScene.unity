@@ -476583,7 +476583,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2557327687969158011, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
       propertyPath: soundManager.masterVolume
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2557327687969158011, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
       propertyPath: steering.maximumSteerAngle
@@ -494146,7 +494146,7 @@ VideoPlayer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1327846223}
   m_Enabled: 1
-  m_VideoClip: {fileID: 32900000, guid: 412c40f59063c6144b5035ff3ab96663, type: 3}
+  m_VideoClip: {fileID: 32900000, guid: 6d2952a50ab6a514e9b562e5bb49abc8, type: 3}
   m_TargetCameraAlpha: 1
   m_TargetCamera3DLayout: 0
   m_TargetCamera: {fileID: 0}

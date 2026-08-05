@@ -189,6 +189,7 @@ public sealed class NDRTEventFeedbackController : MonoBehaviour
     private void Awake()
     {
         EnsureProfiles();
+        PrepareGeneratedAudioClips();
 
         if (audioSource == null)
         {
@@ -203,6 +204,7 @@ public sealed class NDRTEventFeedbackController : MonoBehaviour
         audioSource.playOnAwake = false;
         audioSource.loop = false;
         audioSource.spatialBlend = 0f;
+        audioSource.priority = 0;
 
         SetVisualVisible(false);
     }
@@ -643,6 +645,28 @@ public sealed class NDRTEventFeedbackController : MonoBehaviour
             default:
                 return accelerationProfile;
         }
+    }
+
+    private void PrepareGeneratedAudioClips()
+    {
+        // Creating procedural clips at the exact moment of the first alert
+        // causes a main-thread spike. Build every fallback clip before the
+        // vehicle and video begin instead.
+        GetAudioClip(
+            NDRTFeedbackEventType.Acceleration,
+            accelerationProfile);
+        GetAudioClip(
+            NDRTFeedbackEventType.LeftCurve,
+            leftCurveProfile);
+        GetAudioClip(
+            NDRTFeedbackEventType.RightCurve,
+            rightCurveProfile);
+        GetAudioClip(
+            NDRTFeedbackEventType.EmergencyStop,
+            emergencyStopProfile);
+        GetAudioClip(
+            NDRTFeedbackEventType.SpeedBump,
+            speedBumpProfile);
     }
 
     private AudioClip GetAudioClip(

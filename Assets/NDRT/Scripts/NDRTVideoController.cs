@@ -16,16 +16,16 @@ public class NDRTVideoController : MonoBehaviour
     private void Awake()
     {
         videoPlayer = GetComponent<VideoPlayer>();
+        ConfigureDirectAudioOutput();
         SetPosterVisible(showPosterOnStart);
     }
 
     private void OnEnable()
     {
         if (videoPlayer == null)
-        {
             videoPlayer = GetComponent<VideoPlayer>();
-        }
 
+        ConfigureDirectAudioOutput();
         videoPlayer.sendFrameReadyEvents = true;
         videoPlayer.frameReady += HandleFrameReady;
         videoPlayer.loopPointReached += HandleVideoFinished;
@@ -34,9 +34,7 @@ public class NDRTVideoController : MonoBehaviour
     private void OnDisable()
     {
         if (videoPlayer == null)
-        {
             return;
-        }
 
         videoPlayer.frameReady -= HandleFrameReady;
         videoPlayer.loopPointReached -= HandleVideoFinished;
@@ -48,39 +46,27 @@ public class NDRTVideoController : MonoBehaviour
             return;
 
         if (videoPlayer.isPlaying)
-        {
             PauseVideo();
-        }
         else
-        {
             PlayVideo();
-        }
     }
 
     public void PlayVideo()
     {
         if (videoPlayer == null)
-        {
             return;
-        }
 
-        // Keep the poster visible while the first decoded frame is prepared.
-        // This prevents the RenderTexture's initial black frame from flashing.
         waitingForFirstFrame = posterImage != null && posterImage.activeSelf;
         videoPlayer.Play();
 
         if (!waitingForFirstFrame)
-        {
             SetPosterVisible(false);
-        }
     }
 
     public void PauseVideo()
     {
         if (videoPlayer == null)
-        {
             return;
-        }
 
         waitingForFirstFrame = false;
         videoPlayer.Pause();
@@ -89,21 +75,31 @@ public class NDRTVideoController : MonoBehaviour
     public void StopVideo()
     {
         if (videoPlayer == null)
-        {
             return;
-        }
 
         waitingForFirstFrame = false;
         videoPlayer.Stop();
         SetPosterVisible(true);
     }
 
+    private void ConfigureDirectAudioOutput()
+    {
+        if (videoPlayer == null)
+            return;
+
+        // Jun branch와 같은 최단 경로입니다. VideoPlayer가 디코딩한 소리를
+        // Unity의 기본 출력 장치(Quest)로 바로 보냅니다.
+        videoPlayer.audioOutputMode = VideoAudioOutputMode.Direct;
+        videoPlayer.controlledAudioTrackCount = 1;
+        videoPlayer.EnableAudioTrack(0, true);
+        videoPlayer.SetDirectAudioMute(0, false);
+        videoPlayer.SetDirectAudioVolume(0, 1f);
+    }
+
     private void HandleFrameReady(VideoPlayer source, long frameIndex)
     {
         if (!waitingForFirstFrame)
-        {
             return;
-        }
 
         waitingForFirstFrame = false;
         SetPosterVisible(false);
@@ -121,8 +117,6 @@ public class NDRTVideoController : MonoBehaviour
     private void SetPosterVisible(bool visible)
     {
         if (posterImage != null)
-        {
             posterImage.SetActive(visible);
-        }
     }
 }
