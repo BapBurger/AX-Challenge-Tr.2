@@ -124,7 +124,11 @@ namespace NWH.VehiclePhysics2.Sound.SoundComponents
                 return null;
             }
 
-            AudioSource source = container.AddComponent<AudioSource>();
+            // Audio filters are GameObject-wide. Give every NWH sound its own
+            // child so vehicle routes cannot overwrite one another.
+            var sourceObject = new GameObject(GetType().Name);
+            sourceObject.transform.SetParent(container.transform, false);
+            AudioSource source = sourceObject.AddComponent<AudioSource>();
             if (source == null)
             {
                 Debug.LogError("Failed to create AudioSource.");

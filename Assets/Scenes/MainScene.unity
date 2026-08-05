@@ -476735,6 +476735,14 @@ PrefabInstance:
       propertyPath: m_Enabled
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 7192846503213478102, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
+      propertyPath: m_Enabled
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7192846503213478102, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
+      propertyPath: additionalSources.Array.size
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 7708103814496110088, guid: dae746e60ad7fa7499a41a66ec976871, type: 3}
       propertyPath: m_LocalPosition.x
       value: -0.00021388389

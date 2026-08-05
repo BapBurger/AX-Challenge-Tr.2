@@ -2,12 +2,11 @@ using UnityEngine;
 using UnityEngine.Video;
 
 [RequireComponent(typeof(VideoPlayer))]
-public class NDRTVideoController : MonoBehaviour
+public sealed class NDRTVideoController : MonoBehaviour
 {
     [Header("Poster")]
-    [Tooltip("영상이 시작되기 전과 정지된 후 표시할 캡처 이미지 오브젝트입니다.")]
+    [Tooltip("영상 재생 전과 종료 후에 표시할 포스터 오브젝트입니다.")]
     [SerializeField] private GameObject posterImage;
-
     [SerializeField] private bool showPosterOnStart = true;
 
     private VideoPlayer videoPlayer;
@@ -24,10 +23,7 @@ public class NDRTVideoController : MonoBehaviour
     {
         if (videoPlayer == null)
             videoPlayer = GetComponent<VideoPlayer>();
-
         ConfigureDirectAudioOutput();
-        videoPlayer.sendFrameReadyEvents = true;
-        videoPlayer.frameReady += HandleFrameReady;
         videoPlayer.loopPointReached += HandleVideoFinished;
     }
 
@@ -35,8 +31,7 @@ public class NDRTVideoController : MonoBehaviour
     {
         if (videoPlayer == null)
             return;
-
-        videoPlayer.frameReady -= HandleFrameReady;
+        StopWaitingForFirstFrame();
         videoPlayer.loopPointReached -= HandleVideoFinished;
     }
 
@@ -44,7 +39,6 @@ public class NDRTVideoController : MonoBehaviour
     {
         if (videoPlayer == null)
             return;
-
         if (videoPlayer.isPlaying)
             PauseVideo();
         else
@@ -57,8 +51,14 @@ public class NDRTVideoController : MonoBehaviour
             return;
 
         waitingForFirstFrame = posterImage != null && posterImage.activeSelf;
-        videoPlayer.Play();
+        if (waitingForFirstFrame)
+        {
+            videoPlayer.sendFrameReadyEvents = true;
+            videoPlayer.frameReady -= HandleFrameReady;
+            videoPlayer.frameReady += HandleFrameReady;
+        }
 
+        videoPlayer.Play();
         if (!waitingForFirstFrame)
             SetPosterVisible(false);
     }
@@ -67,8 +67,7 @@ public class NDRTVideoController : MonoBehaviour
     {
         if (videoPlayer == null)
             return;
-
-        waitingForFirstFrame = false;
+        StopWaitingForFirstFrame();
         videoPlayer.Pause();
     }
 
@@ -76,8 +75,7 @@ public class NDRTVideoController : MonoBehaviour
     {
         if (videoPlayer == null)
             return;
-
-        waitingForFirstFrame = false;
+        StopWaitingForFirstFrame();
         videoPlayer.Stop();
         SetPosterVisible(true);
     }
@@ -87,8 +85,8 @@ public class NDRTVideoController : MonoBehaviour
         if (videoPlayer == null)
             return;
 
-        // Jun branch와 같은 최단 경로입니다. VideoPlayer가 디코딩한 소리를
-        // Unity의 기본 출력 장치(Quest)로 바로 보냅니다.
+        // Same short path as jun: decoded audio goes straight to Unity's
+        // default output device (Quest) without a custom capture backend.
         videoPlayer.audioOutputMode = VideoAudioOutputMode.Direct;
         videoPlayer.controlledAudioTrackCount = 1;
         videoPlayer.EnableAudioTrack(0, true);
@@ -100,18 +98,25 @@ public class NDRTVideoController : MonoBehaviour
     {
         if (!waitingForFirstFrame)
             return;
-
-        waitingForFirstFrame = false;
+        StopWaitingForFirstFrame();
         SetPosterVisible(false);
+    }
+
+    private void StopWaitingForFirstFrame()
+    {
+        waitingForFirstFrame = false;
+        if (videoPlayer == null)
+            return;
+        videoPlayer.frameReady -= HandleFrameReady;
+        videoPlayer.sendFrameReadyEvents = false;
     }
 
     private void HandleVideoFinished(VideoPlayer source)
     {
-        if (!source.isLooping)
-        {
-            waitingForFirstFrame = false;
-            SetPosterVisible(true);
-        }
+        if (source.isLooping)
+            return;
+        StopWaitingForFirstFrame();
+        SetPosterVisible(true);
     }
 
     private void SetPosterVisible(bool visible)

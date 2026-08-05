@@ -58,8 +58,6 @@ public sealed class NDRTStartSequenceController : MonoBehaviour
     private Vector3 originalRigLocalPosition;
     private Quaternion originalRigLocalRotation;
     private Vector3 originalRigLocalScale;
-    private float originalFarClipPlane;
-    private bool originalOcclusionCulling;
 
     private CanvasGroup startPanelCanvasGroup;
     private GameObject startPanelRoot;
@@ -80,6 +78,7 @@ public sealed class NDRTStartSequenceController : MonoBehaviour
     private bool waitingForPlay;
     private bool playRequested;
     private bool enteredMainDemo;
+    private bool applicationIsQuitting;
 
     private void Awake()
     {
@@ -93,11 +92,6 @@ public sealed class NDRTStartSequenceController : MonoBehaviour
             originalRigLocalScale = cameraRig.localScale;
         }
 
-        if (gameplayCamera != null)
-        {
-            originalFarClipPlane = gameplayCamera.farClipPlane;
-            originalOcclusionCulling = gameplayCamera.useOcclusionCulling;
-        }
     }
 
     private void LateUpdate()
@@ -145,7 +139,6 @@ public sealed class NDRTStartSequenceController : MonoBehaviour
         introCameraRotation = CalculateStraightSideCameraRotation(
             vehicleReference);
 
-        gameplayCamera.useOcclusionCulling = false;
         PlaceCameraRigAtFixedIntroPose(
             introCameraPosition,
             introCameraRotation);
@@ -191,7 +184,6 @@ public sealed class NDRTStartSequenceController : MonoBehaviour
             introRunning = false;
             RestoreCameraRigPose();
             RestoreVehicleAfterIntro();
-            RestoreGameplayCameraSettings();
             SetGameplayUiVisible(true);
             yield break;
         }
@@ -247,7 +239,6 @@ public sealed class NDRTStartSequenceController : MonoBehaviour
 
         RestoreCameraRigPose();
         RestoreVehicleAfterIntro();
-        RestoreGameplayCameraSettings();
         SetGameplayUiVisible(true);
 
         enteredMainDemo = true;
@@ -726,20 +717,9 @@ public sealed class NDRTStartSequenceController : MonoBehaviour
         cameraRig.localScale = originalRigLocalScale;
     }
 
-    private void RestoreGameplayCameraSettings()
-    {
-        if (gameplayCamera == null)
-        {
-            return;
-        }
-
-        gameplayCamera.farClipPlane = originalFarClipPlane;
-        gameplayCamera.useOcclusionCulling = originalOcclusionCulling;
-    }
-
     private void OnDestroy()
     {
-        if (!Application.isPlaying || enteredMainDemo)
+        if (!Application.isPlaying || applicationIsQuitting || enteredMainDemo)
         {
             return;
         }
@@ -753,9 +733,14 @@ public sealed class NDRTStartSequenceController : MonoBehaviour
 
             RestoreCameraRigPose();
             RestoreVehicleAfterIntro();
-            RestoreGameplayCameraSettings();
             SetGameplayUiVisible(true);
         }
+    }
+
+    private void OnApplicationQuit()
+    {
+        // Do not re-enable NWH while Unity is tearing the scene down.
+        applicationIsQuitting = true;
     }
 
     private static float SmoothStepQuintic(float value)

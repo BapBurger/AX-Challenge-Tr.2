@@ -43,7 +43,6 @@ internal sealed class WinMmBufferedAudioOutput : IDisposable
 
     private sealed class AudioBlock
     {
-        public int SourceId;
         public float[] Samples;
         public int SampleCount;
         public int Channels;
@@ -172,9 +171,6 @@ internal sealed class WinMmBufferedAudioOutput : IDisposable
     private readonly ConcurrentBag<AudioBlock> blockPool =
         new ConcurrentBag<AudioBlock>();
     private readonly List<NativeBuffer> nativeBuffers = new List<NativeBuffer>();
-    private readonly List<AudioBlock> mixedBlocks = new List<AudioBlock>();
-    private readonly List<AudioBlock> deferredBlocks = new List<AudioBlock>();
-    private readonly HashSet<int> usedSources = new HashSet<int>();
     private readonly AutoResetEvent workAvailable = new AutoResetEvent(false);
 
     private IntPtr handle;
@@ -184,8 +180,9 @@ internal sealed class WinMmBufferedAudioOutput : IDisposable
     private int droppedBlockCount;
     private int waveHeaderSize;
     private int outputChannels;
-    private volatile int startupBufferMilliseconds = 30;
+    private volatile int startupBufferMilliseconds = 80;
     private int firstQueuedTick;
+    private int lastQueuedTick;
     private bool streamPrimed;
     private float[] mixBuffer = Array.Empty<float>();
     private byte[] pcm16Buffer = Array.Empty<byte>();
@@ -283,6 +280,9 @@ internal sealed class WinMmBufferedAudioOutput : IDisposable
         worker = new Thread(WorkerLoop)
         {
             IsBackground = true,
+            // This thread feeds the hardware buffer. Starving it sounds like
+            // repeatedly pressing pause/play, so it must outrank normal work.
+            Priority = ThreadPriority.AboveNormal,
             Name = string.IsNullOrWhiteSpace(workerName)
                 ? "X4 Audio Output"
                 : workerName
@@ -292,7 +292,6 @@ internal sealed class WinMmBufferedAudioOutput : IDisposable
     }
 
     public void Enqueue(
-        int sourceId,
         float[] samples,
         int channels,
         float volume,
@@ -316,7 +315,6 @@ internal sealed class WinMmBufferedAudioOutput : IDisposable
         if (!blockPool.TryTake(out AudioBlock block))
             block = new AudioBlock();
 
-        block.SourceId = sourceId;
         block.Samples = copy;
         block.SampleCount = samples.Length;
         block.Channels = Math.Max(1, channels);
@@ -326,6 +324,7 @@ internal sealed class WinMmBufferedAudioOutput : IDisposable
 
         if (queueCount == 1)
             Interlocked.Exchange(ref firstQueuedTick, Environment.TickCount);
+        Interlocked.Exchange(ref lastQueuedTick, Environment.TickCount);
         pendingBlocks.Enqueue(block);
         workAvailable.Set();
     }
@@ -358,8 +357,15 @@ internal sealed class WinMmBufferedAudioOutput : IDisposable
 
             if (pendingBlocks.IsEmpty)
             {
-                if (nativeBuffers.Count == 0)
+                // Prime only once after the device opens. Re-priming after a
+                // momentary underrun adds another full buffer-length silence
+                // and turns a small scheduling delay into periodic dropouts.
+                int lastTick = Volatile.Read(ref lastQueuedTick);
+                if (streamPrimed && nativeBuffers.Count == 0 && lastTick != 0 &&
+                    unchecked(Environment.TickCount - lastTick) > 500)
                 {
+                    // A real half-second idle means the sound stopped. The next
+                    // start may use the normal startup prebuffer again.
                     streamPrimed = false;
                     Interlocked.Exchange(ref firstQueuedTick, 0);
                 }
@@ -374,7 +380,7 @@ internal sealed class WinMmBufferedAudioOutput : IDisposable
             }
 
             streamPrimed = true;
-            WriteNextMixedBlock();
+            WriteNextBlock();
         }
 
         ReleaseCompletedBuffers();
@@ -388,47 +394,18 @@ internal sealed class WinMmBufferedAudioOutput : IDisposable
         return unchecked(Environment.TickCount - firstTick) >= startupBufferMilliseconds;
     }
 
-    private void WriteNextMixedBlock()
+    private void WriteNextBlock()
     {
-        if (!pendingBlocks.TryDequeue(out AudioBlock first))
+        if (!pendingBlocks.TryDequeue(out AudioBlock block))
             return;
         Interlocked.Decrement(ref queuedBlockCount);
 
-        mixedBlocks.Clear();
-        deferredBlocks.Clear();
-        usedSources.Clear();
-        mixedBlocks.Add(first);
-        usedSources.Add(first.SourceId);
-
-        while (pendingBlocks.TryDequeue(out AudioBlock candidate))
-        {
-            Interlocked.Decrement(ref queuedBlockCount);
-            if (usedSources.Add(candidate.SourceId))
-                mixedBlocks.Add(candidate);
-            else
-                deferredBlocks.Add(candidate);
-        }
-
-        for (int i = 0; i < deferredBlocks.Count; i++)
-        {
-            pendingBlocks.Enqueue(deferredBlocks[i]);
-            Interlocked.Increment(ref queuedBlockCount);
-        }
-        if (deferredBlocks.Count > 0)
-            workAvailable.Set();
-
-        int maximumFrames = 0;
-        for (int i = 0; i < mixedBlocks.Count; i++)
-        {
-            AudioBlock block = mixedBlocks[i];
-            maximumFrames = Math.Max(
-                maximumFrames,
-                block.SampleCount / Math.Max(1, block.Channels));
-        }
+        int maximumFrames =
+            block.SampleCount / Math.Max(1, block.Channels);
 
         if (maximumFrames <= 0)
         {
-            ReturnBlocks();
+            ReturnBlock(block);
             return;
         }
 
@@ -438,8 +415,7 @@ internal sealed class WinMmBufferedAudioOutput : IDisposable
         else
             Array.Clear(mixBuffer, 0, outputSampleCount);
 
-        for (int i = 0; i < mixedBlocks.Count; i++)
-            MixBlock(mixedBlocks[i], maximumFrames);
+        MixBlock(block, maximumFrames);
 
         int byteCount = outputSampleCount * 2;
         if (pcm16Buffer.Length < byteCount)
@@ -454,7 +430,7 @@ internal sealed class WinMmBufferedAudioOutput : IDisposable
             pcm16Buffer[byteIndex + 1] = (byte)((value >> 8) & 0xff);
         }
 
-        ReturnBlocks();
+        ReturnBlock(block);
         WriteNativeBuffer(pcm16Buffer, byteCount);
     }
 
@@ -504,17 +480,13 @@ internal sealed class WinMmBufferedAudioOutput : IDisposable
         }
     }
 
-    private void ReturnBlocks()
+    private void ReturnBlock(AudioBlock block)
     {
-        for (int i = 0; i < mixedBlocks.Count; i++)
-        {
-            AudioBlock block = mixedBlocks[i];
-            if (block.Samples != null)
-                samplePool.Add(block.Samples);
-            block.Samples = null;
-            block.SampleCount = 0;
-            blockPool.Add(block);
-        }
+        if (block.Samples != null)
+            samplePool.Add(block.Samples);
+        block.Samples = null;
+        block.SampleCount = 0;
+        blockPool.Add(block);
     }
 
     private void WriteNativeBuffer(byte[] data, int length)
@@ -604,6 +576,7 @@ internal sealed class WinMmBufferedAudioOutput : IDisposable
         }
         Interlocked.Exchange(ref queuedBlockCount, 0);
         Interlocked.Exchange(ref firstQueuedTick, 0);
+        Interlocked.Exchange(ref lastQueuedTick, 0);
         streamPrimed = false;
     }
 }
@@ -626,7 +599,7 @@ internal sealed class WinMmBufferedAudioOutput : IDisposable
         Array.Empty<DeviceInfo>();
     public bool Open(DeviceInfo device, int sampleRate, int channels, uint mask,
         int bufferMilliseconds, string workerName) => false;
-    public void Enqueue(int sourceId, float[] samples, int channels, float volume,
+    public void Enqueue(float[] samples, int channels, float volume,
         float rearLevel, WinMmChannelRouting routing, int maximumQueuedBlocks) { }
     public void SetStartupBufferMilliseconds(int milliseconds) { }
     public int ConsumeDroppedBlockCount() => 0;

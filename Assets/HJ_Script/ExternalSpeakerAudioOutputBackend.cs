@@ -14,7 +14,7 @@ public sealed class ExternalSpeakerAudioOutputBackend : MonoBehaviour
     [SerializeField] private string preferredDeviceNameContains = "Sound Blaster X4";
     [Range(0f, 2f)] [SerializeField] private float masterLevel = 1f;
     [Range(0f, 4f)] [SerializeField] private float rearLevel = 2f;
-    [Range(20, 120)] [SerializeField] private int startupBufferMilliseconds = 30;
+    [Range(20, 120)] [SerializeField] private int startupBufferMilliseconds = 80;
     [Range(16, 192)] [SerializeField] private int maximumQueuedAudioBlocks = 96;
     [Range(0.1f, 2f)] [SerializeField] private float retryIntervalSeconds = 1f;
 
@@ -100,7 +100,6 @@ public sealed class ExternalSpeakerAudioOutputBackend : MonoBehaviour
     }
 
     internal void RegisterSource(
-        string categoryName,
         AudioSource source,
         WinMmChannelRouting routing)
     {
@@ -116,14 +115,15 @@ public sealed class ExternalSpeakerAudioOutputBackend : MonoBehaviour
             captures[source] = capture;
         }
 
-        capture.Configure(this, source, categoryName, routing);
+        capture.Configure(this, routing);
     }
 
     internal void ConfigureSource(
         AudioSource source,
         WinMmChannelRouting routing,
         bool enabled,
-        bool suppressUnityOutput)
+        bool suppressUnityOutput,
+        float sourceVolume)
     {
         if (source == null)
             return;
@@ -131,7 +131,11 @@ public sealed class ExternalSpeakerAudioOutputBackend : MonoBehaviour
         if (captures.TryGetValue(source, out ExternalSpeakerAudioCaptureFilter capture) &&
             capture != null)
         {
-            capture.SetRoute(routing, enabled, suppressUnityOutput);
+            capture.SetRoute(
+                routing,
+                enabled,
+                suppressUnityOutput,
+                sourceVolume);
         }
     }
 
@@ -149,7 +153,6 @@ public sealed class ExternalSpeakerAudioOutputBackend : MonoBehaviour
     }
 
     internal bool SubmitAudio(
-        int sourceId,
         float[] samples,
         int channels,
         float sourceVolume,
@@ -159,7 +162,6 @@ public sealed class ExternalSpeakerAudioOutputBackend : MonoBehaviour
             return false;
 
         output.Enqueue(
-            sourceId,
             samples,
             channels,
             Mathf.Clamp(sourceVolume * masterLevel, 0f, 2f),
@@ -207,7 +209,6 @@ public sealed class ExternalSpeakerAudioOutputBackend : MonoBehaviour
         }
 
         output.Enqueue(
-            int.MinValue + 1,
             samples,
             4,
             masterLevel,
@@ -309,8 +310,6 @@ public sealed class ExternalSpeakerAudioOutputBackend : MonoBehaviour
 public sealed class ExternalSpeakerAudioCaptureFilter : MonoBehaviour
 {
     private ExternalSpeakerAudioOutputBackend backend;
-    private AudioSource source;
-    private int sourceId;
     private volatile bool enabledForExternalOutput;
     private volatile bool suppressUnityOutput;
     private volatile float cachedVolume = 1f;
@@ -318,36 +317,22 @@ public sealed class ExternalSpeakerAudioCaptureFilter : MonoBehaviour
 
     internal void Configure(
         ExternalSpeakerAudioOutputBackend targetBackend,
-        AudioSource targetSource,
-        string categoryName,
         WinMmChannelRouting targetRouting)
     {
         backend = targetBackend;
-        source = targetSource;
-        sourceId = GetInstanceID();
         routing = targetRouting;
-        CacheSourceVolume();
     }
 
     internal void SetRoute(
         WinMmChannelRouting targetRouting,
         bool enabled,
-        bool suppressUnity)
+        bool suppressUnity,
+        float sourceVolume = 1f)
     {
         routing = targetRouting;
         enabledForExternalOutput = enabled;
         suppressUnityOutput = suppressUnity;
-    }
-
-    private void Update()
-    {
-        CacheSourceVolume();
-    }
-
-    private void CacheSourceVolume()
-    {
-        if (source != null)
-            cachedVolume = source.volume;
+        cachedVolume = Mathf.Max(0f, sourceVolume);
     }
 
     private void OnAudioFilterRead(float[] data, int channels)
@@ -355,14 +340,15 @@ public sealed class ExternalSpeakerAudioCaptureFilter : MonoBehaviour
         if (!enabledForExternalOutput || backend == null)
             return;
 
-        bool submitted = backend.SubmitAudio(
-            sourceId,
+        backend.SubmitAudio(
             data,
             channels,
             cachedVolume,
             routing);
 
-        if (submitted && suppressUnityOutput)
+        // External-only vehicle audio must never leak to the Quest, even when
+        // the X4 queue is temporarily unavailable.
+        if (suppressUnityOutput)
             Array.Clear(data, 0, data.Length);
     }
 }
